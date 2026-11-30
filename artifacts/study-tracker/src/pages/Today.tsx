@@ -75,7 +75,7 @@ export interface RevisionEntry {
   origin?: 'regular' | 'snoozed' | 'dismissed'; // why this revision appeared
 }
 
-const PENDING_EXPIRY_DAYS = 7;
+const PENDING_EXPIRY_DAYS = 2;
 const INITIAL_REVISION_DAYS = 5;   // task complete → first revision after N days
 const DISMISS_DAYS = 5;             // dismissed/missed → same stage, N days later
 // Days to next stage after completing stage N (index = current stage, fallback = 15)

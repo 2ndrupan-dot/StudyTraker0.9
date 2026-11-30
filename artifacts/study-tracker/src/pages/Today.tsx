@@ -94,11 +94,13 @@ export function isPendingItemDismissed(item: { task: PlanTask; plannedDate: stri
 }
 
 export function getPendingExpiryMs(item: PendingItem): number {
-  const from = item.addedDate ?? item.plannedDate;
+  const from = item.plannedDate;
   try {
     const [y, mo, d] = from.split('-').map(Number);
-    // Expiry = midnight at from + PENDING_EXPIRY_DAYS days
-    const expiry = new Date(y, mo - 1, d + PENDING_EXPIRY_DAYS);
+    // Task was planned for `from`. It entered pending on `from + 1 day`.
+    // It remains in pending for PENDING_EXPIRY_DAYS days.
+    // Expiry = midnight at from + PENDING_EXPIRY_DAYS + 1 days.
+    const expiry = new Date(y, mo - 1, d + PENDING_EXPIRY_DAYS + 1);
     return Math.max(0, expiry.getTime() - Date.now());
   } catch { return 0; }
 }
@@ -921,7 +923,7 @@ export function Today() {
             getPendingExpiryMs(p) > 0 &&
             !isTaskCompleted(subjects, p.task)
           );
-          const validRem = remPending.filter(p => !isPendingItemDismissed(p, dSet));
+          const validRem = remPending.filter(p => !isPendingItemDismissed(p, dSet) && getPendingExpiryMs(p) > 0);
           if (localToKeep.length === 0) return validRem;
           return [...validRem, ...localToKeep];
         });
@@ -1267,8 +1269,8 @@ export function Today() {
           // of incomplete tasks not showing up in pending the next day.
           const existingKeys = new Set(currentPending.map(p => p.task.key));
           const newPendingOptimistic: PendingItem[] = regularIncomplete
-            .filter(t => !existingKeys.has(t.key))
-            .map(task => ({ task, plannedDate: stored.date, addedDate: todayStr }));
+            .filter(t => !existingKeys.has(t.key) && getPendingExpiryMs({ task: t, plannedDate: stored.date }) > 0)
+            .map(task => ({ task, plannedDate: stored.date }));
           currentPending = [...currentPending, ...newPendingOptimistic];
           // Write to localStorage immediately (works offline, gives instant UI)
           savePending(email, activeCourseId, currentPending);
@@ -1292,8 +1294,8 @@ export function Today() {
               // incomplete plan tasks whose keys happened to be in dismissedPendingKeys.
               const firestoreKeys = new Set(firestorePending.map(p => p.task.key));
               const toAdd = capturedRegularIncomplete
-                .filter(t => !firestoreKeys.has(t.key))
-                .map(task => ({ task, plannedDate: capturedPlannedDate2, addedDate: capturedTodayStr2 }));
+                .filter(t => !firestoreKeys.has(t.key) && getPendingExpiryMs({ task: t, plannedDate: capturedPlannedDate2 }) > 0)
+                .map(task => ({ task, plannedDate: capturedPlannedDate2 }));
               const merged = [...firestorePending, ...toAdd];
               setPendingItems(merged);
               syncPending(merged, false);
@@ -1334,8 +1336,8 @@ export function Today() {
               setPendingItems(prev => {
                 const prevKeys = new Set(prev.map(p => p.task.key));
                 const toAdd = confirmedTasks
-                  .filter(t => !prevKeys.has(t.key) && !isPendingItemDismissed({ task: t, plannedDate: capturedPlannedDate, addedDate: capturedTodayStr }, fsDP))
-                  .map(task => ({ task, plannedDate: capturedPlannedDate, addedDate: capturedTodayStr }));
+                  .filter(t => !prevKeys.has(t.key) && getPendingExpiryMs({ task: t, plannedDate: capturedPlannedDate }) > 0 && !isPendingItemDismissed({ task: t, plannedDate: capturedPlannedDate }, fsDP))
+                  .map(task => ({ task, plannedDate: capturedPlannedDate }));
                 if (toAdd.length === 0) return prev;
                 const next = [...prev, ...toAdd];
                 syncPending(next, false);
@@ -1347,8 +1349,8 @@ export function Today() {
               setPendingItems(prev => {
                 const prevKeys = new Set(prev.map(p => p.task.key));
                 const toAdd = loadMoreIncomplete
-                  .filter(t => !prevKeys.has(t.key) && !isPendingItemDismissed({ task: t, plannedDate: capturedPlannedDate, addedDate: capturedTodayStr }, localDP))
-                  .map(task => ({ task, plannedDate: capturedPlannedDate, addedDate: capturedTodayStr }));
+                  .filter(t => !prevKeys.has(t.key) && getPendingExpiryMs({ task: t, plannedDate: capturedPlannedDate }) > 0 && !isPendingItemDismissed({ task: t, plannedDate: capturedPlannedDate }, localDP))
+                  .map(task => ({ task, plannedDate: capturedPlannedDate }));
                 if (toAdd.length === 0) return prev;
                 const next = [...prev, ...toAdd];
                 syncPending(next, false);

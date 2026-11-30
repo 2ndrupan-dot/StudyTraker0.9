@@ -1097,8 +1097,8 @@ export function Subjects() {
                         </div>
                       </div>
                       {/* Action buttons — compact two-row layout */}
-                      <div className="flex flex-col items-end gap-0.5 pl-0.5 shrink-0">
-                        <div className="flex items-center gap-0">
+                      <div className="flex flex-col items-end gap-1 pl-1 shrink-0">
+                        <div className="flex items-center gap-1">
                           <ItemActions
                             path={subjPath}
                             important={subj.important}
@@ -1109,17 +1109,17 @@ export function Subjects() {
                             size="sm"
                           />
                         </div>
-                        <div className="flex items-center gap-0">
+                        <div className="flex items-center gap-1">
                           <button
                             onClick={e => { e.stopPropagation(); setResetConfirmSubjId(subj.id); }}
-                            className="p-0.5 sm:p-1 text-muted-foreground hover:bg-amber-500/10 hover:text-amber-600 dark:text-slate-300 dark:hover:text-amber-400 rounded-full transition-colors"
+                            className="p-1 text-muted-foreground hover:bg-amber-500/10 hover:text-amber-600 dark:text-slate-300 dark:hover:text-amber-400 rounded-full transition-colors"
                             title={t('resetSubject')}
                           >
                             <RotateCcw size={11} />
                           </button>
                           <button
                             onClick={e => { e.stopPropagation(); openCopyModal(subj); }}
-                            className="p-0.5 sm:p-1 text-muted-foreground hover:bg-sky-500/10 hover:text-sky-600 dark:text-slate-300 dark:hover:text-sky-400 rounded-full transition-colors"
+                            className="p-1 text-muted-foreground hover:bg-sky-500/10 hover:text-sky-600 dark:text-slate-300 dark:hover:text-sky-400 rounded-full transition-colors"
                             title={lang === 'bn' ? 'সাবজেক্ট কপি করুন' : 'Copy Subject Structure'}
                           >
                             <Copy size={11} />
@@ -1127,13 +1127,13 @@ export function Subjects() {
                           {canEditItems && <>
                             <button
                               onClick={e => { e.stopPropagation(); openEdit('subject', { subjId: subj.id }, subj.title, undefined, subj.allocatedDays); }}
-                              className="p-0.5 sm:p-1 text-muted-foreground hover:bg-primary/10 hover:text-primary dark:text-slate-300 dark:hover:text-primary rounded-full transition-colors"
+                              className="p-1 text-muted-foreground hover:bg-primary/10 hover:text-primary dark:text-slate-300 dark:hover:text-primary rounded-full transition-colors"
                             >
                               <Pencil size={11} />
                             </button>
                             <button
                               onClick={e => { e.stopPropagation(); openDelete('subject', { subjId: subj.id }, subj.title); }}
-                              className="p-0.5 sm:p-1 text-muted-foreground hover:bg-destructive/10 hover:text-destructive dark:text-slate-300 dark:hover:text-destructive rounded-full transition-colors"
+                              className="p-1 text-muted-foreground hover:bg-destructive/10 hover:text-destructive dark:text-slate-300 dark:hover:text-destructive rounded-full transition-colors"
                             >
                               <Trash2 size={11} />
                             </button>
@@ -1141,7 +1141,7 @@ export function Subjects() {
                           <motion.div
                             animate={{ rotate: isExpanded ? 90 : 0 }}
                             transition={{ duration: 0.2 }}
-                            className="text-muted-foreground dark:text-slate-200 bg-secondary dark:bg-white/10 p-0.5 sm:p-1 rounded-full"
+                            className="text-muted-foreground dark:text-slate-200 bg-secondary dark:bg-white/10 p-1 rounded-full"
                           >
                             <ChevronRight size={12} />
                           </motion.div>

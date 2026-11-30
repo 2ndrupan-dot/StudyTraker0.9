@@ -75,7 +75,7 @@ export interface RevisionEntry {
   origin?: 'regular' | 'snoozed' | 'dismissed'; // why this revision appeared
 }
 
-const PENDING_EXPIRY_DAYS = 2;
+const PENDING_EXPIRY_DAYS = 7;
 const INITIAL_REVISION_DAYS = 5;   // task complete → first revision after N days
 const DISMISS_DAYS = 5;             // dismissed/missed → same stage, N days later
 // Days to next stage after completing stage N (index = current stage, fallback = 15)
@@ -83,6 +83,26 @@ const STAGE_NEXT_DAYS = [10, 15, 20, 15];
 const MIN_POINT = 3, MIN_CONCEPT = 5, MIN_SUBTOPIC = 7;
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
+export function pendingDismissKey(item: { task: PlanTask; plannedDate: string }): string {
+  return `${item.task.key}@${item.plannedDate}`;
+}
+
+export function isPendingItemDismissed(item: { task: PlanTask; plannedDate: string; addedDate?: string }, dismissedSet: Set<string>): boolean {
+  if (dismissedSet.has(pendingDismissKey(item))) return true;
+  if (item.addedDate && dismissedSet.has(`${item.task.key}@${item.addedDate}`)) return true;
+  return false;
+}
+
+export function getPendingExpiryMs(item: PendingItem): number {
+  const from = item.addedDate ?? item.plannedDate;
+  try {
+    const [y, mo, d] = from.split('-').map(Number);
+    // Expiry = midnight at from + PENDING_EXPIRY_DAYS days
+    const expiry = new Date(y, mo - 1, d + PENDING_EXPIRY_DAYS);
+    return Math.max(0, expiry.getTime() - Date.now());
+  } catch { return 0; }
+}
+
 function formatMins(mins: number, h: string, m: string) {
   if (mins < 60) return `${mins} ${m}`;
   const hh = Math.floor(mins / 60), mm = mins % 60;
@@ -123,30 +143,19 @@ function getAllItemIds(subjects: Subject[]): Set<string> {
 }
 
 function pendingDaysLeft(item: PendingItem, todayStr: string): number {
-  const from = item.addedDate ?? item.plannedDate;
-  try {
-    const elapsed = differenceInDays(parseISO(todayStr), parseISO(from));
-    return PENDING_EXPIRY_DAYS - elapsed;
-  } catch { return PENDING_EXPIRY_DAYS; }
+  const msLeft = getPendingExpiryMs(item);
+  if (msLeft > 0) {
+    return Math.max(1, Math.ceil(msLeft / (1000 * 60 * 60 * 24)));
+  }
+  return 0;
 }
 
 function PendingCountdown({ item, isBn }: { item: PendingItem; isBn: boolean }) {
-  const getMs = () => {
-    const from = item.addedDate ?? item.plannedDate;
-    try {
-      const [y, mo, d] = from.split('-').map(Number);
-      // Expiry = midnight (local) at from + PENDING_EXPIRY_DAYS days
-      const expiry = new Date(y, mo - 1, d + PENDING_EXPIRY_DAYS);
-      return Math.max(0, expiry.getTime() - Date.now());
-    } catch { return 0; }
-  };
-
-  const [ms, setMs] = useState<number>(() => getMs());
+  const [ms, setMs] = useState<number>(() => getPendingExpiryMs(item));
 
   useEffect(() => {
-    const id = setInterval(() => setMs(getMs()), 1000);
+    const id = setInterval(() => setMs(getPendingExpiryMs(item)), 1000);
     return () => clearInterval(id);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [item.addedDate, item.plannedDate]);
 
   const totalSec = Math.floor(ms / 1000);
@@ -269,7 +278,11 @@ function getTaskDetailedStatus(subjects: Subject[], task: PlanTask): {
 }
 
 function isTaskCompleted(subjects: Subject[], task: PlanTask): boolean {
-  return getTaskDetailedStatus(subjects, task).isStarted;
+  const status = getTaskDetailedStatus(subjects, task);
+  if (task.mainTitle.startsWith('[Overview]')) {
+    return status.isStarted;
+  }
+  return status.isFullDone;
 }
 
 // ─── Seeded RNG (LCG) for deterministic daily rotation ───────────────────────
@@ -728,7 +741,7 @@ export function Today() {
     if (snap.remDPKeys.length > 0) {
       const dSet = new Set(snap.remDPKeys);
       setPendingItems(prev => {
-        const filtered = prev.filter(p => !dSet.has(p.task.key));
+        const filtered = prev.filter(p => !isPendingItemDismissed(p, dSet));
         return filtered.length !== prev.length ? filtered : prev;
       });
     }
@@ -871,6 +884,9 @@ export function Today() {
         saveDismissedPendingKeys(email, courseId, remDPKeys);
         saveDismissedRevisionIds(email, courseId, remDRIds);
 
+        const dSet = new Set(remDPKeys);
+        const drSet = new Set(remDRIds);
+
         // If the initial load hasn't finished yet, stash this snapshot.
         // The planReady useEffect above will apply dismissed keys once init is done.
         if (!planReadyRef.current) {
@@ -882,25 +898,45 @@ export function Today() {
         // dismissed keys so cross-device dismissals propagate during the grace period.
         if (Date.now() - lastWriteRef.current < WRITE_GRACE_MS) {
           if (remDPKeys.length > 0) {
-            const dSet = new Set(remDPKeys);
             setPendingItems(prev => {
-              const filtered = prev.filter(p => !dSet.has(p.task.key));
+              const filtered = prev.filter(p => !isPendingItemDismissed(p, dSet));
               return filtered.length !== prev.length ? filtered : prev;
             });
           }
           if (remDRIds.length > 0) {
-            const dSet = new Set(remDRIds);
             setRevisions(prev => {
-              const updated = prev.map(r => !r.done && dSet.has(r.id) ? { ...r, done: true } : r);
+              const updated = prev.map(r => !r.done && drSet.has(r.id) ? { ...r, done: true } : r);
               return updated.some((r, i) => r !== prev[i]) ? updated : prev;
             });
           }
           return;
         }
 
-        // Remote update — replace state with authoritative Firestore data
-        setPendingItems(remPending);
-        setRevisions(remRevisions);
+        // Remote update — merge safely with local state so newly added local items are never wiped out
+        setPendingItems(prev => {
+          const fsKeys = new Set(remPending.map(p => p.task.key));
+          const localToKeep = prev.filter(p =>
+            !fsKeys.has(p.task.key) &&
+            !isPendingItemDismissed(p, dSet) &&
+            getPendingExpiryMs(p) > 0 &&
+            !isTaskCompleted(subjects, p.task)
+          );
+          const validRem = remPending.filter(p => !isPendingItemDismissed(p, dSet));
+          if (localToKeep.length === 0) return validRem;
+          return [...validRem, ...localToKeep];
+        });
+
+        setRevisions(prev => {
+          const remoteMap = new Map(remRevisions.map(r => [r.id, r]));
+          const merged = [...remRevisions];
+          for (const localRev of prev) {
+            if (!remoteMap.has(localRev.id) && !localRev.done && !drSet.has(localRev.id)) {
+              merged.push(localRev);
+            }
+          }
+          return merged;
+        });
+
         if (remPlan && remPlan.date === todayDateStr) {
           setLockedPlan(remPlan.tasks);
         }
@@ -1114,7 +1150,7 @@ export function Today() {
     const dismissedPKeysInit = new Set(loadDismissedPendingKeys(email, activeCourseId));
     if (dismissedPKeysInit.size > 0) {
       const beforeDismiss = currentPending.length;
-      currentPending = currentPending.filter(p => !dismissedPKeysInit.has(p.task.key));
+      currentPending = currentPending.filter(p => !isPendingItemDismissed(p, dismissedPKeysInit));
       if (currentPending.length !== beforeDismiss) {
         savePending(email, activeCourseId, currentPending); // localStorage only, not Firestore
       }
@@ -1235,9 +1271,10 @@ export function Today() {
             .map(task => ({ task, plannedDate: stored.date, addedDate: todayStr }));
           currentPending = [...currentPending, ...newPendingOptimistic];
           // Write to localStorage immediately (works offline, gives instant UI)
-          // but DO NOT write to Firestore yet — wait for onSnapshot to deliver the
-          // authoritative dismissed keys from other devices first.
           savePending(email, activeCourseId, currentPending);
+          // Sync immediately to Firestore so remote listeners and onSnapshot
+          // won't overwrite local pending items with stale data
+          syncPending(currentPending, false);
 
           // After WRITE_GRACE_MS, onSnapshot should have arrived with the real
           // Firestore state.  Fetch it directly, apply the correct dismissed keys,
@@ -1265,7 +1302,7 @@ export function Today() {
               const latestLocalDP = new Set(loadDismissedPendingKeys(capturedEmail2, capturedCourseId2 ?? ''));
               setPendingItems(prev => {
                 const filtered = latestLocalDP.size > 0
-                  ? prev.filter(p => !latestLocalDP.has(p.task.key))
+                  ? prev.filter(p => !isPendingItemDismissed(p, latestLocalDP))
                   : prev;
                 if (filtered.length !== prev.length) syncPending(filtered, false);
                 return filtered;
@@ -1297,7 +1334,7 @@ export function Today() {
               setPendingItems(prev => {
                 const prevKeys = new Set(prev.map(p => p.task.key));
                 const toAdd = confirmedTasks
-                  .filter(t => !prevKeys.has(t.key) && !fsDP.has(t.key))
+                  .filter(t => !prevKeys.has(t.key) && !isPendingItemDismissed({ task: t, plannedDate: capturedPlannedDate, addedDate: capturedTodayStr }, fsDP))
                   .map(task => ({ task, plannedDate: capturedPlannedDate, addedDate: capturedTodayStr }));
                 if (toAdd.length === 0) return prev;
                 const next = [...prev, ...toAdd];
@@ -1310,7 +1347,7 @@ export function Today() {
               setPendingItems(prev => {
                 const prevKeys = new Set(prev.map(p => p.task.key));
                 const toAdd = loadMoreIncomplete
-                  .filter(t => !prevKeys.has(t.key) && !localDP.has(t.key))
+                  .filter(t => !prevKeys.has(t.key) && !isPendingItemDismissed({ task: t, plannedDate: capturedPlannedDate, addedDate: capturedTodayStr }, localDP))
                   .map(task => ({ task, plannedDate: capturedPlannedDate, addedDate: capturedTodayStr }));
                 if (toAdd.length === 0) return prev;
                 const next = [...prev, ...toAdd];
@@ -1407,17 +1444,19 @@ export function Today() {
   }, [settings.dailyStudyHours, planReady]); // eslint-disable-line
 
   const dismissPending = (key: string) => {
+    const target = pendingItems.find(p => p.task.key === key);
     const updated = pendingItems.filter(p => p.task.key !== key);
     setPendingItems(updated);
     syncPending(updated);
-    // Persist the dismissal so any offline device that later comes online
-    // will not re-add this task to pending when it processes yesterday's plan.
-    if (activeCourseId) {
+    // Persist the dismissal scoped to this planned date so that
+    // this task isn't permanently blocked from future pending dates.
+    if (activeCourseId && target) {
+      const dKey = pendingDismissKey(target);
       const existing = loadDismissedPendingKeys(email, activeCourseId);
-      if (!existing.includes(key)) {
-        saveDismissedPendingKeys(email, activeCourseId, [...existing, key]);
+      if (!existing.includes(dKey)) {
+        saveDismissedPendingKeys(email, activeCourseId, [...existing, dKey]);
       }
-      addDismissedPendingKey(key);
+      addDismissedPendingKey(dKey);
     }
   };
 
@@ -1449,14 +1488,15 @@ export function Today() {
     setRevisions(updatedRevisions);
     syncPendingAndRevisions(updatedPending, updatedRevisions);
 
-    // Persist the dismissal so any offline device that later comes online
-    // will not re-add this task to pending when it processes yesterday's plan.
+    // Persist the dismissal scoped to this planned date so that
+    // this task isn't permanently blocked from future pending dates.
     if (activeCourseId) {
+      const dKey = pendingDismissKey(item);
       const existing = loadDismissedPendingKeys(email, activeCourseId);
-      if (!existing.includes(task.key)) {
-        saveDismissedPendingKeys(email, activeCourseId, [...existing, task.key]);
+      if (!existing.includes(dKey)) {
+        saveDismissedPendingKeys(email, activeCourseId, [...existing, dKey]);
       }
-      addDismissedPendingKey(task.key);
+      addDismissedPendingKey(dKey);
     }
   };
 

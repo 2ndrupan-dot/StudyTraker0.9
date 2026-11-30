@@ -1067,7 +1067,7 @@ export function Subjects() {
                   >
                     {/* Top row: Info on left, Action buttons in middle, Grip handle on right */}
                     <div className="flex items-center justify-between">
-                      <div className="pl-3 flex-1 min-w-0">
+                      <div className="pl-2 sm:pl-3 flex-1 min-w-0">
                         {/* Title */}
                         <h3 className="font-bold text-foreground text-base leading-tight mb-0.5 break-words">{subj.title}</h3>
                         {/* Badges row — L1, days, status badges, marks */}
@@ -1090,14 +1090,14 @@ export function Subjects() {
                           <MarksBadgeRow important={subj.important} weak={subj.weak} note={subj.note} onClickNote={() => openNote(subjPath, subj.note ?? '')} size="xs" />
                         </div>
                         {/* Meta row — chapters count + date */}
-                        <div className="flex items-center gap-1.5 text-[10px] text-muted-foreground font-medium overflow-hidden">
+                        <div className="flex items-center gap-x-1.5 gap-y-0.5 text-[10px] text-muted-foreground font-medium flex-wrap">
                           <span className="whitespace-nowrap">{t('chapters')}: {completedChapters}/{chapterCount}</span>
-                          <span className="shrink-0">•</span>
-                          <span className="whitespace-nowrap shrink-0">{format(parseISO(subj.deadline), 'MMM d, yy')}</span>
+                          <span className="shrink-0 text-muted-foreground/40">•</span>
+                          <span className="whitespace-nowrap font-medium">{format(parseISO(subj.deadline), 'MMM d, yy')}</span>
                         </div>
                       </div>
                       {/* Action buttons — compact two-row layout */}
-                      <div className="flex flex-col items-end gap-0.5 pl-1 shrink-0">
+                      <div className="flex flex-col items-end gap-0.5 pl-0.5 shrink-0">
                         <div className="flex items-center gap-0">
                           <ItemActions
                             path={subjPath}
@@ -1112,14 +1112,14 @@ export function Subjects() {
                         <div className="flex items-center gap-0">
                           <button
                             onClick={e => { e.stopPropagation(); setResetConfirmSubjId(subj.id); }}
-                            className="p-1 text-muted-foreground hover:bg-amber-500/10 hover:text-amber-600 dark:text-slate-300 dark:hover:text-amber-400 rounded-full transition-colors"
+                            className="p-0.5 sm:p-1 text-muted-foreground hover:bg-amber-500/10 hover:text-amber-600 dark:text-slate-300 dark:hover:text-amber-400 rounded-full transition-colors"
                             title={t('resetSubject')}
                           >
                             <RotateCcw size={11} />
                           </button>
                           <button
                             onClick={e => { e.stopPropagation(); openCopyModal(subj); }}
-                            className="p-1 text-muted-foreground hover:bg-sky-500/10 hover:text-sky-600 dark:text-slate-300 dark:hover:text-sky-400 rounded-full transition-colors"
+                            className="p-0.5 sm:p-1 text-muted-foreground hover:bg-sky-500/10 hover:text-sky-600 dark:text-slate-300 dark:hover:text-sky-400 rounded-full transition-colors"
                             title={lang === 'bn' ? 'সাবজেক্ট কপি করুন' : 'Copy Subject Structure'}
                           >
                             <Copy size={11} />
@@ -1127,13 +1127,13 @@ export function Subjects() {
                           {canEditItems && <>
                             <button
                               onClick={e => { e.stopPropagation(); openEdit('subject', { subjId: subj.id }, subj.title, undefined, subj.allocatedDays); }}
-                              className="p-1 text-muted-foreground hover:bg-primary/10 hover:text-primary dark:text-slate-300 dark:hover:text-primary rounded-full transition-colors"
+                              className="p-0.5 sm:p-1 text-muted-foreground hover:bg-primary/10 hover:text-primary dark:text-slate-300 dark:hover:text-primary rounded-full transition-colors"
                             >
                               <Pencil size={11} />
                             </button>
                             <button
                               onClick={e => { e.stopPropagation(); openDelete('subject', { subjId: subj.id }, subj.title); }}
-                              className="p-1 text-muted-foreground hover:bg-destructive/10 hover:text-destructive dark:text-slate-300 dark:hover:text-destructive rounded-full transition-colors"
+                              className="p-0.5 sm:p-1 text-muted-foreground hover:bg-destructive/10 hover:text-destructive dark:text-slate-300 dark:hover:text-destructive rounded-full transition-colors"
                             >
                               <Trash2 size={11} />
                             </button>
@@ -1141,7 +1141,7 @@ export function Subjects() {
                           <motion.div
                             animate={{ rotate: isExpanded ? 90 : 0 }}
                             transition={{ duration: 0.2 }}
-                            className="text-muted-foreground dark:text-slate-200 bg-secondary dark:bg-white/10 p-1 rounded-full"
+                            className="text-muted-foreground dark:text-slate-200 bg-secondary dark:bg-white/10 p-0.5 sm:p-1 rounded-full"
                           >
                             <ChevronRight size={12} />
                           </motion.div>
@@ -1154,7 +1154,7 @@ export function Subjects() {
                     </div>
 
                     {/* Bottom row: Progress bar on left, Percentage directly in-line on right */}
-                    <div className="mt-2.5 pl-3 flex items-center">
+                    <div className="mt-2.5 pl-2 sm:pl-3 flex items-center">
                       <div className="flex-1 min-w-0 pr-1">
                         <div className="h-2 w-full bg-slate-300/70 dark:bg-white/15 border border-slate-300/90 dark:border-white/15 rounded-full overflow-hidden relative shadow-inner">
                           <motion.div

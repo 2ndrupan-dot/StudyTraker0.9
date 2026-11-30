@@ -50,7 +50,7 @@ jobs:
           VITE_FIREBASE_STORAGE_BUCKET: ${{ secrets.VITE_FIREBASE_STORAGE_BUCKET || 'studytraker-ef123.firebasestorage.app' }}
           VITE_FIREBASE_MESSAGING_SENDER_ID: ${{ secrets.VITE_FIREBASE_MESSAGING_SENDER_ID || '19815454438' }}
           VITE_FIREBASE_APP_ID: ${{ secrets.VITE_FIREBASE_APP_ID || '1:19815454438:web:0fa92d6250ed3df2ff0d27' }}
-          VITE_ADMIN_EMAILS: ${{ secrets.VITE_ADMIN_EMAILS || '2ndrupan@gmail.com,pinakroy010@gmail.com' }}
+          VITE_ADMIN_EMAILS: ${{ secrets.VITE_ADMIN_EMAILS || '2ndrupan@gmail.com,rupan7816@gmail.com,pinakroy010@gmail.com' }}
         run: pnpm --filter @workspace/study-tracker run build
 
       - name: Sync Android Platform

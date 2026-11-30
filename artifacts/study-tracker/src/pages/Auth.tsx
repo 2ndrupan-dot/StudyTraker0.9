@@ -89,13 +89,14 @@ export function Auth() {
     clearError();
     setSubmitting(true);
     try {
+      const email = (data.email || '').trim();
       if (isForgot) {
-        await resetPassword(data.email);
+        await resetPassword(email);
         setResetSent(true);
       } else if (isLogin) {
-        await login(data.email, data.password);
+        await login(email, data.password);
       } else {
-        await register(data.name, data.email, data.password);
+        await register((data.name || '').trim(), email, data.password);
       }
     } catch {
       // error shown via context

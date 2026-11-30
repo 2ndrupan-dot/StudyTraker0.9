@@ -98,7 +98,7 @@ function mapFirebaseUser(fbUser: FirebaseUser): AppUser {
   return {
     id: fbUser.uid,
     name: fbUser.displayName || fbUser.email?.split('@')[0] || 'User',
-    email: fbUser.email || '',
+    email: (fbUser.email || '').trim().toLowerCase(),
     photoURL: getCachedPhoto(fbUser.uid) || fbUser.photoURL || undefined,
   };
 }
@@ -186,7 +186,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const login = async (email: string, pass: string) => {
     setError('');
     try {
-      await signInWithEmailAndPassword(auth, email, pass);
+      await signInWithEmailAndPassword(auth, email.trim(), pass);
     } catch (e: any) {
       const code = e.code || '';
       if (code === 'auth/user-not-found' || code === 'auth/wrong-password' || code === 'auth/invalid-credential') {
@@ -203,7 +203,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const register = async (name: string, email: string, pass: string) => {
     setError('');
     try {
-      const cred = await createUserWithEmailAndPassword(auth, email, pass);
+      const cred = await createUserWithEmailAndPassword(auth, email.trim(), pass);
       // Creating the Firebase account is the important operation. A profile
       // update can fail independently on a flaky mobile connection; do not
       // report registration as failed after the account was already created.

@@ -12,7 +12,7 @@ import { useAuth } from './AuthContext';
 import { collectAllIds, filterSubjectsByIds, filterNotesMapByIds } from '@/lib/courseShare';
 
 // Super admins from env var (cannot be removed)
-const SUPER_ADMIN_EMAILS: string[] = (import.meta.env.VITE_ADMIN_EMAILS || '2ndrupan@gmail.com,pinakroy010@gmail.com')
+const SUPER_ADMIN_EMAILS: string[] = (import.meta.env.VITE_ADMIN_EMAILS || '2ndrupan@gmail.com,rupan7816@gmail.com,pinakroy010@gmail.com')
   .split(',')
   .map((e: string) => e.trim().toLowerCase())
   .filter(Boolean);
@@ -299,7 +299,7 @@ function applyCompletionMap(nodes: unknown[], map: Map<string, boolean>): unknow
 
 export function AdminProvider({ children }: { children: ReactNode }) {
   const { user } = useAuth();
-  const userEmail = user?.email?.toLowerCase() || '';
+  const userEmail = user?.email?.trim().toLowerCase() || '';
   const isSuperAdmin = SUPER_ADMIN_EMAILS.includes(userEmail);
 
   const [firestoreAdminRecords, setFirestoreAdminRecords] = useState<AdminRecord[]>([]);

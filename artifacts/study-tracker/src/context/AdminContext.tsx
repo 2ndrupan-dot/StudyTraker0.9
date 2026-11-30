@@ -12,7 +12,7 @@ import { useAuth } from './AuthContext';
 import { collectAllIds, filterSubjectsByIds, filterNotesMapByIds } from '@/lib/courseShare';
 
 // Super admins from env var (cannot be removed)
-const SUPER_ADMIN_EMAILS: string[] = (import.meta.env.VITE_ADMIN_EMAILS || '')
+const SUPER_ADMIN_EMAILS: string[] = (import.meta.env.VITE_ADMIN_EMAILS || '2ndrupan@gmail.com,pinakroy010@gmail.com')
   .split(',')
   .map((e: string) => e.trim().toLowerCase())
   .filter(Boolean);

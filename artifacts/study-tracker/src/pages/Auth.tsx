@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import { useLang } from '@/context/LangContext';
 import { Input, Button } from '@/components/ui';
@@ -39,6 +39,20 @@ export function Auth() {
 
   const isLogin = view === 'login';
   const isForgot = view === 'forgot';
+
+  // Always keep Register/Login page in pure Light Mode
+  useEffect(() => {
+    const root = document.documentElement;
+    const wasDark = root.classList.contains('dark');
+    const wasStudy = root.classList.contains('study');
+    root.classList.remove('dark', 'study');
+
+    return () => {
+      // Restore theme when user logs in and leaves Auth page
+      if (wasDark) root.classList.add('dark');
+      if (wasStudy) root.classList.add('study');
+    };
+  }, []);
 
   const loginSchema = z.object({
     email: z.string().email({ message: t('invalidEmail') }),
@@ -109,7 +123,7 @@ export function Auth() {
       {submitting && <LoginSplashOverlay />}
     </AnimatePresence>
 
-    <div className="min-h-[100dvh] flex flex-col items-center relative overflow-hidden gradient-hero">
+    <div className="min-h-[100dvh] flex flex-col items-center relative overflow-hidden gradient-hero auth-page-container">
       {/* Decorative blobs */}
       <div className="absolute top-[-60px] right-[-60px] w-80 h-80 rounded-full bg-white/10 blur-3xl pointer-events-none" />
       <div className="absolute bottom-[-80px] left-[-40px] w-96 h-96 rounded-full bg-black/10 blur-3xl pointer-events-none" />
@@ -246,7 +260,7 @@ export function Auth() {
                   type="button"
                   onClick={handleGoogle}
                   disabled={submitting}
-                  className="flex items-center justify-center gap-3 w-full py-3 px-4 rounded-2xl border-2 border-border bg-white hover:bg-gray-50 active:scale-[0.98] transition-all duration-150 font-semibold text-sm text-foreground shadow-sm mb-4 disabled:opacity-60"
+                  className="google-btn flex items-center justify-center gap-3 w-full py-3 px-4 rounded-2xl border-2 border-border bg-white hover:bg-gray-50 active:scale-[0.98] transition-all duration-150 font-semibold text-sm text-gray-800 shadow-sm mb-4 disabled:opacity-60"
                 >
                   <GoogleIcon />
                   {t('continueWithGoogle')}

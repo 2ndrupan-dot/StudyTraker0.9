@@ -1067,7 +1067,7 @@ export function Subjects() {
                   >
                     {/* Top row: Info on left, Action buttons in middle, Grip handle on right */}
                     <div className="flex items-center justify-between">
-                      <div className="pl-2 sm:pl-3 flex-1 min-w-0">
+                      <div className="pl-1 sm:pl-2.5 flex-1 min-w-0">
                         {/* Title */}
                         <h3 className="font-bold text-foreground text-base leading-tight mb-0.5 break-words">{subj.title}</h3>
                         {/* Badges row — L1, days, status badges, marks */}
@@ -1089,16 +1089,16 @@ export function Subjects() {
                           )}
                           <MarksBadgeRow important={subj.important} weak={subj.weak} note={subj.note} onClickNote={() => openNote(subjPath, subj.note ?? '')} size="xs" />
                         </div>
-                        {/* Meta row — chapters count + date */}
-                        <div className="flex items-center gap-x-1.5 gap-y-0.5 text-[10px] text-muted-foreground font-medium flex-wrap">
-                          <span className="whitespace-nowrap">{t('chapters')}: {completedChapters}/{chapterCount}</span>
+                        {/* Meta row — chapters count + date strictly on one single line */}
+                        <div className="flex items-center gap-1 text-[10px] text-muted-foreground font-medium whitespace-nowrap overflow-hidden">
+                          <span className="shrink-0">{t('chapters')}: {completedChapters}/{chapterCount}</span>
                           <span className="shrink-0 text-muted-foreground/40">•</span>
-                          <span className="whitespace-nowrap font-medium">{format(parseISO(subj.deadline), 'MMM d, yy')}</span>
+                          <span className="shrink-0 font-medium">{format(parseISO(subj.deadline), 'MMM d, yy')}</span>
                         </div>
                       </div>
                       {/* Action buttons — compact two-row layout */}
-                      <div className="flex flex-col items-end gap-1 pl-1 shrink-0">
-                        <div className="flex items-center gap-1">
+                      <div className="flex flex-col items-end gap-1 pl-0.5 shrink-0">
+                        <div className="flex items-center gap-0.5 sm:gap-1">
                           <ItemActions
                             path={subjPath}
                             important={subj.important}
@@ -1109,7 +1109,7 @@ export function Subjects() {
                             size="sm"
                           />
                         </div>
-                        <div className="flex items-center gap-1">
+                        <div className="flex items-center gap-0.5 sm:gap-1">
                           <button
                             onClick={e => { e.stopPropagation(); setResetConfirmSubjId(subj.id); }}
                             className="p-1 text-muted-foreground hover:bg-amber-500/10 hover:text-amber-600 dark:text-slate-300 dark:hover:text-amber-400 rounded-full transition-colors"
@@ -1148,13 +1148,13 @@ export function Subjects() {
                         </div>
                       </div>
                       {/* Grip handle in right column */}
-                      <div className="shrink-0 flex items-center justify-center min-w-[2.85rem] border-l border-border/30 ml-1">
+                      <div className="shrink-0 flex items-center justify-center min-w-[2.4rem] border-l border-border/30 ml-0.5">
                         {subjHandle}
                       </div>
                     </div>
 
                     {/* Bottom row: Progress bar on left, Percentage directly in-line on right */}
-                    <div className="mt-2.5 pl-2 sm:pl-3 flex items-center">
+                    <div className="mt-2.5 pl-1 sm:pl-2.5 flex items-center">
                       <div className="flex-1 min-w-0 pr-1">
                         <div className="h-2 w-full bg-slate-300/70 dark:bg-white/15 border border-slate-300/90 dark:border-white/15 rounded-full overflow-hidden relative shadow-inner">
                           <motion.div
@@ -1166,7 +1166,7 @@ export function Subjects() {
                           />
                         </div>
                       </div>
-                      <div className="shrink-0 flex items-center justify-center min-w-[2.85rem] border-l border-border/30 ml-1">
+                      <div className="shrink-0 flex items-center justify-center min-w-[2.4rem] border-l border-border/30 ml-0.5">
                         <span className="text-[11px] font-bold text-foreground dark:text-slate-200 tabular-nums leading-none">
                           {formatProgressPercent(prog)}%
                         </span>

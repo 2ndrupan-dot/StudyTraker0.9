@@ -1,0 +1,60 @@
+name: Build Android APK
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    name: Build Learning Sathi APK
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v3
+        with:
+          run_install: false
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install dependencies
+        run: pnpm install --no-frozen-lockfile
+
+      - name: Build Web Application
+        run: pnpm --filter @workspace/study-tracker run build
+
+      - name: Sync Android Platform
+        run: |
+          cd artifacts/study-tracker
+          pnpm exec cap sync android
+
+      - name: Make Gradle executable
+        run: chmod +x artifacts/study-tracker/android/gradlew
+
+      - name: Build Debug APK
+        run: |
+          cd artifacts/study-tracker/android
+          ./gradlew assembleDebug --stacktrace --no-daemon
+
+      - name: Upload APK to Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: LearningSathi-APK
+          path: artifacts/study-tracker/android/app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 30

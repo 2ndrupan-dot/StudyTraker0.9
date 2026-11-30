@@ -31,7 +31,7 @@ export function ItemActions({
     : 'opacity-90 sm:opacity-70 sm:hover:opacity-100 group-hover/row:opacity-100 transition-opacity';
 
   return (
-    <div className={`flex items-center gap-0.5 shrink-0 ${visibility}`}>
+    <div className={`flex items-center gap-1 shrink-0 ${visibility}`}>
       <button
         onClick={e => { e.stopPropagation(); onOpenNote(path, currentNote); }}
         className={`${btn} ${hasNote ? 'text-amber-500 bg-amber-500/15 border-amber-400/50' : 'text-foreground/70 hover:text-amber-500 dark:text-slate-300 dark:hover:text-amber-400'}`}

@@ -70,6 +70,22 @@ async function compressImageToBase64(file: File): Promise<string> {
 }
 
 // Load custom photo from Firestore profile doc
+const PHOTO_CACHE_PREFIX = '@study_profile_photo_';
+
+function getCachedPhoto(uid: string): string | undefined {
+  try {
+    return localStorage.getItem(PHOTO_CACHE_PREFIX + uid) || undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function setCachedPhoto(uid: string, photo: string) {
+  try {
+    localStorage.setItem(PHOTO_CACHE_PREFIX + uid, photo);
+  } catch {}
+}
+
 async function loadPhotoFromFirestore(uid: string): Promise<string | undefined> {
   try {
     const snap = await getDoc(doc(db, 'users', uid, 'profile', 'main'));
@@ -83,7 +99,7 @@ function mapFirebaseUser(fbUser: FirebaseUser): AppUser {
     id: fbUser.uid,
     name: fbUser.displayName || fbUser.email?.split('@')[0] || 'User',
     email: fbUser.email || '',
-    photoURL: fbUser.photoURL || undefined,
+    photoURL: getCachedPhoto(fbUser.uid) || fbUser.photoURL || undefined,
   };
 }
 
@@ -156,6 +172,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     let active = true;
     loadPhotoFromFirestore(user.id).then(photo => {
       if (!active || !photo) return;
+      setCachedPhoto(user.id, photo);
       setUser(prev => {
         if (!prev || prev.id !== user.id || prev.photoURL === photo) return prev;
         return { ...prev, photoURL: photo };
@@ -267,6 +284,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       { photoBase64: base64 },
       { merge: true }
     );
+    setCachedPhoto(fbUser.uid, base64);
     setUser(prev => prev ? { ...prev, photoURL: base64 } : prev);
   };
 

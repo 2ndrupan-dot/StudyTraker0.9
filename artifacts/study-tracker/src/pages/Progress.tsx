@@ -382,6 +382,8 @@ export function Progress() {
   const [profileSaving, setProfileSaving] = useState(false);
   const [photoUploading, setPhotoUploading] = useState(false);
   const [photoMsg, setPhotoMsg] = useState('');
+  const [avatarError, setAvatarError] = useState(false);
+  const [modalAvatarError, setModalAvatarError] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   // Course management
@@ -728,8 +730,15 @@ export function Progress() {
           {/* Avatar */}
           <div className="relative shrink-0">
             <div className="h-16 w-16 rounded-full bg-primary/10 flex items-center justify-center text-primary font-bold text-2xl border-2 border-primary/20 overflow-hidden shadow-md group-hover:ring-2 group-hover:ring-primary/30 transition-all">
-              {user?.photoURL ? (
-                <img src={user.photoURL} alt={user?.name} className="w-full h-full object-cover" />
+              {user?.photoURL && !avatarError ? (
+                <img
+                  src={user.photoURL}
+                  alt={user?.name}
+                  referrerPolicy="no-referrer"
+                  crossOrigin="anonymous"
+                  onError={() => setAvatarError(true)}
+                  className="w-full h-full object-cover"
+                />
               ) : (
                 <span>{user?.name.charAt(0).toUpperCase()}</span>
               )}
@@ -1166,8 +1175,15 @@ export function Progress() {
           <div className="flex flex-col items-center gap-3 pb-2">
             <div className="relative">
               <div className="h-20 w-20 rounded-full bg-primary/10 border-2 border-primary/20 overflow-hidden shadow-md">
-                {user?.photoURL ? (
-                  <img src={user.photoURL} alt={user?.name} className="w-full h-full object-cover" />
+                {user?.photoURL && !modalAvatarError ? (
+                  <img
+                    src={user.photoURL}
+                    alt={user?.name}
+                    referrerPolicy="no-referrer"
+                    crossOrigin="anonymous"
+                    onError={() => setModalAvatarError(true)}
+                    className="w-full h-full object-cover"
+                  />
                 ) : (
                   <div className="w-full h-full flex items-center justify-center text-primary font-bold text-2xl">
                     {user?.name?.charAt(0)?.toUpperCase()}

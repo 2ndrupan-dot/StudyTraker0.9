@@ -22,7 +22,7 @@ export function PWAInstallProvider({ children }: { children: ReactNode }) {
   const [isInstalled, setIsInstalled] = useState(false);
 
   useEffect(() => {
-    if (window.matchMedia('(display-mode: standalone)').matches) {
+    if (window.matchMedia('(display-mode: standalone)').matches || (window as any).Capacitor?.isNativePlatform?.() || (window as any).Capacitor?.platform === 'android') {
       setIsInstalled(true);
     }
 

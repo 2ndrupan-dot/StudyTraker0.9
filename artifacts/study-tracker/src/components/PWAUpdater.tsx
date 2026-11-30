@@ -18,10 +18,11 @@ export function PWAUpdater() {
     setInstallDismissed(localStorage.getItem('@study_pwa_install_dismissed') === '1');
   }, []);
 
-  // Register service worker (only in production builds where SW exists)
+  // Register service worker (only on web, not inside native Capacitor APK)
   useEffect(() => {
     if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return;
     if (import.meta.env.DEV) return;
+    if (typeof window !== 'undefined' && ((window as any).Capacitor?.isNativePlatform?.() || (window as any).Capacitor?.platform === 'android')) return;
 
     const onLoad = async () => {
       try {

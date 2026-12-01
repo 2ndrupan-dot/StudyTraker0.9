@@ -749,7 +749,7 @@ export function Progress() {
           </div>
           <div className="flex-1 min-w-0">
             <h2 className="text-lg font-bold text-foreground leading-tight truncate">{user?.name}</h2>
-            <p className="text-xs text-primary/70 font-medium mt-0.5">{t('editProfile')}</p>
+            <p className="text-xs text-primary/70 font-medium mt-2">{t('editProfile')}</p>
           </div>
           <div className="h-8 w-8 rounded-full bg-secondary flex items-center justify-center text-muted-foreground group-hover:bg-primary/10 transition-colors">
             <UserIcon size={16} />

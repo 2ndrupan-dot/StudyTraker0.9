@@ -8,7 +8,7 @@ import { doc, getDoc, getDocFromServer, getDocs, onSnapshot, collection, query, 
 import {
   setDoc, deleteDoc, writeBatch, updateDoc,
   setDocQuietly, updateDocQuietly,
-  isOfflineWriteAbortedError, notifyOfflineAction, setStudyDebouncePending,
+  isOfflineWriteAbortedError, notifyOfflineAction, setStudyDebouncePending, useSaveStatus,
 } from '@/lib/saveStatus';
 import { db } from '@/lib/firebase';
 import { collectAllIds, filterSubjectsByIds, filterNotesMapByIds } from '@/lib/courseShare';
@@ -1093,6 +1093,13 @@ export function StudyProvider({ children }: { children: ReactNode }) {
       } catch { /* ignore */ }
     }
   };
+
+  const { offlineActionBlocked } = useSaveStatus();
+  useEffect(() => {
+    if (offlineActionBlocked && activeCourseIdRef.current) {
+      rollbackCourseToLastSynced(activeCourseIdRef.current);
+    }
+  }, [offlineActionBlocked]); // eslint-disable-line
   // True while this device has a local edit not yet confirmed written to
   // Firestore (mirrors the `${lsKey}__unsynced` localStorage flag, kept as a
   // ref too for synchronous checks inside the onSnapshot callback).

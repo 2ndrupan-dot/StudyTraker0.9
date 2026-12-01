@@ -451,7 +451,7 @@ function FloatingSearchButton({ onClick }: { onClick: () => void }) {
 
 function ConnectionStatus({ isProfilePage }: { isProfilePage: boolean }) {
   const { syncStatus, syncError, online, clearSyncFailure } = useStudy();
-  const { pending, failures, lastSuccessAt } = useSaveStatus();
+  const { pending, failures, lastSuccessAt, offlineActionBlocked } = useSaveStatus();
   const { t, lang } = useLang();
   const isBn = lang === 'bn';
   const [showBackOnline, setShowBackOnline] = useState(false);
@@ -488,6 +488,7 @@ function ConnectionStatus({ isProfilePage }: { isProfilePage: boolean }) {
   }, [online]);
 
   const visible = !online ||
+    offlineActionBlocked ||
     showBackOnline ||
     syncStatus === 'syncing' ||
     syncStatus === 'failed' ||
@@ -512,13 +513,13 @@ function ConnectionStatus({ isProfilePage }: { isProfilePage: boolean }) {
   let cls = '';
   let spinning = false;
 
-  if (visibleFailures.length > 0) {
-    label = t('syncFailed');
-    Icon = AlertCircle;
-    cls = 'bg-red-600 text-white border-red-700 shadow-red-500/30';
-  } else if (!online) {
+  if (offlineActionBlocked || !online) {
     label = t('offline');
     Icon = CloudOff;
+    cls = 'bg-red-600 text-white border-red-700 shadow-red-500/30';
+  } else if (visibleFailures.length > 0) {
+    label = t('syncFailed');
+    Icon = AlertCircle;
     cls = 'bg-red-600 text-white border-red-700 shadow-red-500/30';
   } else if (activeSaveCount > 0) {
     label = t('syncing');

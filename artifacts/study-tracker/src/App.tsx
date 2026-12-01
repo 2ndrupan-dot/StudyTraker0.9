@@ -187,7 +187,7 @@ function OfflineGuard({ children }: { children: React.ReactNode }) {
 
 function ProtectedRoute({ component: Component }: { component: React.ComponentType }) {
   const { user, loading } = useAuth();
-  const { needsCourseCreation, coursesLoaded } = useCourse();
+  const { needsCourseCreation, coursesLoaded, courseLoadOfflineError } = useCourse();
   const [location, setLocation] = useLocation();
 
   useEffect(() => {
@@ -207,6 +207,10 @@ function ProtectedRoute({ component: Component }: { component: React.ComponentTy
   }
 
   if (!user) return null;
+
+  if (courseLoadOfflineError) {
+    return <OfflineScreen checking={false} />;
+  }
 
   if (needsCourseCreation) {
     return <CreateCoursePage />;

@@ -92,10 +92,12 @@ export function isOfflineActionPopupOpen(): boolean {
 }
 
 export function notifyOfflineAction() {
+  pendingWrites.clear();
+  studyDebouncePending = false;
   if (!offlineActionBlocked) {
     offlineActionBlocked = true;
-    publish();
   }
+  publish();
 }
 
 export function dismissOfflineAction() {
@@ -356,10 +358,8 @@ export async function trackSave<T>(
     if (settled) return;
     settled = true;
     cleanupMonitoring();
-    pendingWrites.delete(id);
     cleanupRetryAction(resourceKey);
     notifyOfflineAction();
-    publish();
     abortWrite?.(new OfflineWriteAbortedError());
   };
 

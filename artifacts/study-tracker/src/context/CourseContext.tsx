@@ -45,6 +45,7 @@ interface CourseContextType {
   activeCourseId: string | null;
   activeCourse: Course | null;
   coursesLoaded: boolean;
+  courseLoadOfflineError: boolean;
   needsCourseCreation: boolean;
   // Map of courseId → SharedCourseMeta for courses that came via admin share
   sharedCoursesMeta: Record<string, SharedCourseMeta>;
@@ -89,6 +90,7 @@ export function CourseProvider({ children }: { children: ReactNode }) {
   const [deletedCourses, setDeletedCourses] = useState<DeletedCourse[]>([]);
   const [activeCourseId, setActiveCourseId] = useState<string | null>(null);
   const [coursesLoaded, setCoursesLoaded] = useState(false);
+  const [courseLoadOfflineError, setCourseLoadOfflineError] = useState(false);
   const [sharedCoursesMeta, setSharedCoursesMeta] = useState<Record<string, SharedCourseMeta>>({});
 
   // ── Load shared-course metadata (real-time) ─────────────────────────────
@@ -175,6 +177,8 @@ export function CourseProvider({ children }: { children: ReactNode }) {
         setActiveCourseId(storedId);
       } else if (cachedCourses.length > 0) {
         setActiveCourseId(cachedCourses[0].id);
+      } else if (typeof navigator !== 'undefined' && !navigator.onLine) {
+        setCourseLoadOfflineError(true);
       }
       setCoursesLoaded(true);
     }, 6000);
@@ -185,6 +189,7 @@ export function CourseProvider({ children }: { children: ReactNode }) {
         const colRef = collection(db, 'users', user.id, 'courses');
         const snap = await getDocs(colRef);
         if (!active) return; // unmounted/user changed — discard
+        setCourseLoadOfflineError(false);
         const loaded: Course[] = snap.docs.map(d => d.data() as Course);
         loaded.sort((a, b) => a.createdAt - b.createdAt);
         setCourses(loaded);
@@ -224,15 +229,21 @@ export function CourseProvider({ children }: { children: ReactNode }) {
         }
       } catch {
         if (!active) return; // unmounted/user changed — discard
+        let cachedList: Course[] = [];
+        const storedCoursesRaw = localStorage.getItem(`@study_coursesList_${user.email}`);
+        if (storedCoursesRaw) {
+          try {
+            cachedList = JSON.parse(storedCoursesRaw);
+            setCourses(cachedList);
+          } catch { /* ignore */ }
+        }
         const storedId = getActiveCourseIdFromStorage(user.email);
-        if (storedId) {
+        if (storedId && cachedList.find(c => c.id === storedId)) {
           setActiveCourseId(storedId);
-          const storedCoursesRaw = localStorage.getItem(`@study_coursesList_${user.email}`);
-          if (storedCoursesRaw) {
-            try {
-              setCourses(JSON.parse(storedCoursesRaw));
-            } catch { /* ignore */ }
-          }
+        } else if (cachedList.length > 0) {
+          setActiveCourseId(cachedList[0].id);
+        } else {
+          setCourseLoadOfflineError(true);
         }
       } finally {
         if (active) {
@@ -425,7 +436,7 @@ export function CourseProvider({ children }: { children: ReactNode }) {
   };
 
   const activeCourse = courses.find(c => c.id === activeCourseId) ?? null;
-  const needsCourseCreation = coursesLoaded && courses.length === 0;
+  const needsCourseCreation = coursesLoaded && !courseLoadOfflineError && courses.length === 0;
 
   return (
     <CourseContext.Provider value={{
@@ -434,6 +445,7 @@ export function CourseProvider({ children }: { children: ReactNode }) {
       activeCourseId,
       activeCourse,
       coursesLoaded,
+      courseLoadOfflineError,
       needsCourseCreation,
       sharedCoursesMeta,
       createCourse,

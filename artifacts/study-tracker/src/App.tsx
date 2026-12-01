@@ -1,9 +1,9 @@
 import { Switch, Route, Router as WouterRouter, useLocation } from "wouter";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { RefreshCw, WifiOff } from "lucide-react";
 import { ThemeProvider } from "./context/ThemeContext";
 import { AuthProvider, useAuth } from "./context/AuthContext";
-import { LangProvider } from "./context/LangContext";
+import { LangProvider, useLang } from "./context/LangContext";
 import { CourseProvider, useCourse } from "./context/CourseContext";
 import { StudyProvider } from "./context/StudyContext";
 import { TestProvider } from "./context/TestContext";
@@ -23,7 +23,10 @@ import { AdminProvider } from "./context/AdminContext";
 import { ContentProtectionGuard } from "./components/ContentProtectionGuard";
 import { hideAppShell } from "./lib/appShell";
 import { BrandedLoadingScreen } from "./components/BrandedLoadingScreen";
-import { Toaster } from "sonner";
+import { Toaster, toast } from "sonner";
+import { Capacitor } from "@capacitor/core";
+import { App as CapacitorApp } from "@capacitor/app";
+import { handleBackOverlay } from "./lib/backHandler";
 
 // Branded full-screen loader shown whenever auth/course data is still being
 // fetched (e.g. right after a page reload). Reuses the same animated
@@ -223,6 +226,87 @@ function Redirect({ to }: { to: string }) {
   return null;
 }
 
+function AndroidBackButtonHandler() {
+  const [location, setLocation] = useLocation();
+  const { lang } = useLang();
+  const locationRef = useRef(location);
+  const prevLocationRef = useRef(location);
+  const navDepthRef = useRef(0);
+  const goingBackRef = useRef(false);
+  const lastBackPressRef = useRef(0);
+  const langRef = useRef(lang);
+  langRef.current = lang;
+
+  useEffect(() => {
+    locationRef.current = location;
+    if (goingBackRef.current) {
+      goingBackRef.current = false;
+      navDepthRef.current = Math.max(0, navDepthRef.current - 1);
+    } else if (location !== prevLocationRef.current) {
+      const prev = prevLocationRef.current;
+      // Do not count initial entry redirects as user back-stack depth.
+      if (prev !== '/' && prev !== '/tabs' && prev !== '/auth') {
+        navDepthRef.current += 1;
+      }
+    }
+    prevLocationRef.current = location;
+  }, [location]);
+
+  useEffect(() => {
+    if (!Capacitor.isNativePlatform()) return;
+    let handle: { remove: () => Promise<void> } | undefined;
+    let active = true;
+
+    CapacitorApp.addListener('backButton', () => {
+      // 1. Close topmost open modal / search / note editor overlay
+      if (handleBackOverlay()) return;
+
+      const current = locationRef.current;
+
+      // 2. Navigate back through in-app history if any
+      if (navDepthRef.current > 0) {
+        goingBackRef.current = true;
+        window.history.back();
+        return;
+      }
+
+      // 3. If launched directly on another tab/page, go to Today home tab first
+      if (current !== '/today' && current !== '/auth' && current !== '/' && current !== '/tabs') {
+        goingBackRef.current = true;
+        setLocation('/today');
+        return;
+      }
+
+      // 4. Double-press within 2s on root screen to exit
+      const now = Date.now();
+      if (now - lastBackPressRef.current < 2000) {
+        CapacitorApp.exitApp();
+      } else {
+        lastBackPressRef.current = now;
+        toast(
+          langRef.current === 'bn'
+            ? 'অ্যাপ থেকে বের হতে আবার ব্যাক চাপুন'
+            : 'Press back again to exit',
+          { duration: 1800 }
+        );
+      }
+    }).then((listener) => {
+      if (active) {
+        handle = listener;
+      } else {
+        listener.remove();
+      }
+    });
+
+    return () => {
+      active = false;
+      handle?.remove();
+    };
+  }, [setLocation]);
+
+  return null;
+}
+
 function Router() {
   const { user, loading } = useAuth();
   const [restored, setRestored] = useState(false);
@@ -250,6 +334,7 @@ function Router() {
     <>
       <Toaster richColors position="top-center" />
       <RouteTracker />
+      <AndroidBackButtonHandler />
       <Switch>
         <Route path="/auth">
           {user ? <Redirect to={savedRoute ?? '/today'} /> : <Auth />}

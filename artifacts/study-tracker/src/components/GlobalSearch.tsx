@@ -4,6 +4,7 @@ import { Search, X, BookOpen, Layers, List, Lightbulb, Hash, StickyNote, FileTex
 import { motion, AnimatePresence } from 'framer-motion';
 import { useStudy } from '@/context/StudyContext';
 import { useLang } from '@/context/LangContext';
+import { useBackHandler } from '@/lib/backHandler';
 import type { Subject, TempNoteItem } from '@/lib/types';
 
 type ResultKind = 'subject' | 'chapter' | 'topic' | 'subtopic' | 'concept' | 'point' | 'tempNote' | 'notePage' | 'overallNote';
@@ -94,6 +95,8 @@ export function GlobalSearch({ open, onClose }: { open: boolean; onClose: () => 
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [open, onClose]);
+
+  useBackHandler(open, onClose);
 
   const results = useMemo<SearchResult[]>(() => {
     const q = query.trim();

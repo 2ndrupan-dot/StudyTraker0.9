@@ -6,6 +6,7 @@ import { RichTextEditor, RichTextPreview } from '@/components/RichTextEditor';
 import { useStudy } from '@/context/StudyContext';
 import { useLang } from '@/context/LangContext';
 import { useLocation } from 'wouter';
+import { useBackHandler } from '@/lib/backHandler';
 
 export const Button = React.forwardRef<HTMLButtonElement, React.ButtonHTMLAttributes<HTMLButtonElement> & { variant?: 'primary' | 'secondary' | 'outline' | 'ghost' | 'danger' }>(
   ({ className, variant = 'primary', style, ...props }, ref) => {
@@ -65,6 +66,7 @@ export const Modal = ({
   icon?: any;
   align?: 'center' | 'bottom';
 }) => {
+  useBackHandler(isOpen, onClose);
   return (
     <AnimatePresence>
       {isOpen && (
@@ -143,6 +145,8 @@ export const NotePagePreviewModal = ({
   const [, setLocation] = useLocation();
   const [note, setNote] = React.useState<any | null>(null);
   const [loading, setLoading] = React.useState(false);
+
+  useBackHandler(isOpen, onClose);
 
   React.useEffect(() => {
     if (!isOpen || !noteId) return;
@@ -373,6 +377,8 @@ export const NoteEditorModal = ({
   const [expanded, setExpanded] = React.useState(false);
   const [editing, setEditing] = React.useState(false);
   const [copied, setCopied] = React.useState(false);
+
+  useBackHandler(isOpen, onClose);
 
   // Find-in-note search (highlights matches inside the rendered preview and
   // auto-scrolls to them, like Ctrl+F in a PDF viewer)

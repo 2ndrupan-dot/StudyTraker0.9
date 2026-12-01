@@ -1,0 +1,47 @@
+{
+  "project_info": {
+    "project_number": "19815454438",
+    "project_id": "studytraker-ef123",
+    "storage_bucket": "studytraker-ef123.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:19815454438:android:f9f6405459a3a38dff0d27",
+        "android_client_info": {
+          "package_name": "com.learningsathi.app"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "19815454438-afpkbrnv3oc475kjt4j09l336cm9s1sq.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.learningsathi.app",
+            "certificate_hash": "9e961aad5389cbec331e072f6cd87fcea6ece45c"
+          }
+        },
+        {
+          "client_id": "19815454438-3qcfsduiepi9gfrrdnikghrbcpm5q16s.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyC0FxV4ROKjw6olrW-lY2GpT5BXFcBlECQ"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "19815454438-3qcfsduiepi9gfrrdnikghrbcpm5q16s.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

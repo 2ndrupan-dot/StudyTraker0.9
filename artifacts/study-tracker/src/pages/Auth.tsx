@@ -1,8 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import { useLang } from '@/context/LangContext';
-import { Input, Button } from '@/components/ui';
-import { BookOpen, Eye, EyeOff, ArrowLeft } from 'lucide-react';
+import { Input, Button, Modal } from '@/components/ui';
+import { BookOpen, Eye, EyeOff, ArrowLeft, ShieldAlert } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
@@ -31,7 +31,18 @@ type AuthView = 'login' | 'register' | 'forgot';
 
 export function Auth() {
   const [view, setView] = useState<AuthView>('login');
-  const { login, register, signInWithGoogle, resetPassword, error, clearError } = useAuth();
+  const {
+    login,
+    register,
+    signInWithGoogle,
+    resetPassword,
+    error,
+    clearError,
+    sessionConflict,
+    resolvingConflict,
+    resolveSessionConflictTakeover,
+    cancelSessionConflict,
+  } = useAuth();
   const { t, lang, setLang } = useLang();
   const [showPass, setShowPass] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -121,8 +132,43 @@ export function Auth() {
     <>
     {/* Full-screen login splash — shown while submitting, mirrors the app launch animation */}
     <AnimatePresence>
-      {submitting && <LoginSplashOverlay />}
+      {submitting && !sessionConflict && <LoginSplashOverlay />}
     </AnimatePresence>
+
+    {/* Single-device session conflict popup (for non-admin users) */}
+    <Modal
+      isOpen={!!sessionConflict}
+      onClose={() => { if (!resolvingConflict) void cancelSessionConflict(); }}
+      title="Account Already Logged In"
+      icon={ShieldAlert}
+      align="center"
+    >
+      <div className="space-y-4 text-center">
+        <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-amber-500/15 text-amber-500">
+          <ShieldAlert size={28} />
+        </div>
+        <p className="text-sm leading-relaxed text-muted-foreground">
+          This account is already logged in on another device ({sessionConflict?.otherDeviceLabel || 'Another device'}). Only one device can stay logged in at a time.
+        </p>
+        <div className="flex flex-col gap-2.5 pt-2">
+          <Button
+            className="w-full py-3"
+            onClick={() => void resolveSessionConflictTakeover()}
+            disabled={resolvingConflict}
+          >
+            {resolvingConflict ? 'Logging in...' : 'Log out from another device & Login here'}
+          </Button>
+          <Button
+            variant="outline"
+            className="w-full py-3"
+            onClick={() => void cancelSessionConflict()}
+            disabled={resolvingConflict}
+          >
+            Cancel
+          </Button>
+        </div>
+      </div>
+    </Modal>
 
     <div className="min-h-[100dvh] flex flex-col items-center relative overflow-hidden gradient-hero auth-page-container">
       {/* Decorative blobs */}

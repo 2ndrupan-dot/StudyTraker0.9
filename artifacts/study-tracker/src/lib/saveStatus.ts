@@ -24,6 +24,7 @@ interface SaveStatusSnapshot {
   pending: number;
   failures: SaveFailure[];
   lastSuccessAt: number | null;
+  offlineActionBlocked: boolean;
 }
 
 const listeners = new Set<() => void>();
@@ -57,11 +58,13 @@ function readStoredFailures(): SaveFailure[] {
 
 let failureRecords: SaveFailure[] = readStoredFailures();
 let lastSuccessAt: number | null = null;
+let offlineActionBlocked = false;
 let nextId = 0;
 let snapshot: SaveStatusSnapshot = {
   pending: 0,
   failures: [],
   lastSuccessAt: null,
+  offlineActionBlocked: false,
 };
 
 function publish() {
@@ -69,8 +72,60 @@ function publish() {
     pending: [...pendingWrites.values()].filter(write => write.showProgress).length,
     failures: failureRecords,
     lastSuccessAt,
+    offlineActionBlocked,
   };
   listeners.forEach(listener => listener());
+}
+
+export function notifyOfflineAction() {
+  if (!offlineActionBlocked) {
+    offlineActionBlocked = true;
+    publish();
+  }
+}
+
+export function dismissOfflineAction() {
+  if (offlineActionBlocked) {
+    offlineActionBlocked = false;
+    publish();
+  }
+}
+
+async function isInternetReachable(): Promise<boolean> {
+  if (typeof navigator !== 'undefined' && !navigator.onLine) return false;
+  if (
+    typeof window !== 'undefined' &&
+    (window.location.hostname === 'localhost' ||
+      window.location.hostname === '127.0.0.1' ||
+      window.location.hostname === '0.0.0.0')
+  ) {
+    return typeof navigator !== 'undefined' ? navigator.onLine : true;
+  }
+  const controller = new AbortController();
+  const timeoutId = window.setTimeout(() => controller.abort(), 2000);
+  try {
+    await fetch('https://www.gstatic.com/generate_204', {
+      method: 'GET',
+      mode: 'no-cors',
+      cache: 'no-store',
+      signal: controller.signal,
+    });
+    return true;
+  } catch {
+    return false;
+  } finally {
+    window.clearTimeout(timeoutId);
+  }
+}
+
+function isNetworkFailureError(error: unknown): boolean {
+  const msg = getErrorMessage(error).toLowerCase();
+  return (
+    msg.includes('unavailable') ||
+    msg.includes('offline') ||
+    msg.includes('network') ||
+    msg.includes('failed to fetch')
+  );
 }
 
 function persistFailures() {
@@ -237,11 +292,38 @@ export async function trackSave<T>(
     ? () => latestRetryActions.get(resourceKey)?.() ?? action()
     : action;
   const id = beginSave(label, retry, resourceKey, showProgress);
+
+  if (showProgress && typeof navigator !== 'undefined' && !navigator.onLine) {
+    const offlineErr = new Error('Offline: unable to sync changes without internet connection.');
+    notifyOfflineAction();
+    failSave(id, offlineErr);
+    throw offlineErr;
+  }
+
+  let settled = false;
+  const offlineProbeTimer = showProgress && typeof window !== 'undefined'
+    ? window.setTimeout(() => {
+        if (settled) return;
+        void isInternetReachable().then(reachable => {
+          if (!settled && !reachable) {
+            notifyOfflineAction();
+          }
+        });
+      }, 4000)
+    : undefined;
+
   try {
     const result = await action();
+    settled = true;
+    if (offlineProbeTimer !== undefined) window.clearTimeout(offlineProbeTimer);
     completeSave(id);
     return result;
   } catch (error) {
+    settled = true;
+    if (offlineProbeTimer !== undefined) window.clearTimeout(offlineProbeTimer);
+    if (showProgress && ((typeof navigator !== 'undefined' && !navigator.onLine) || isNetworkFailureError(error))) {
+      notifyOfflineAction();
+    }
     failSave(id, error);
     throw error;
   }

@@ -1,16 +1,16 @@
 import React, { useEffect, useState } from 'react';
 import { useLocation } from 'wouter';
-import { Target, BookOpen, CheckCircle2, GraduationCap, Cloud, CloudOff, AlertCircle, Search, Download, Share2, Check, FileText, User as UserIcon, Headset, ClipboardList, X, RotateCcw } from 'lucide-react';
+import { Target, BookOpen, CheckCircle2, GraduationCap, Cloud, CloudOff, WifiOff, AlertCircle, Search, Download, Share2, Check, FileText, User as UserIcon, Headset, ClipboardList, X, RotateCcw } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useLang } from '@/context/LangContext';
 import { useStudy } from '@/context/StudyContext';
 import { useTest } from '@/context/TestContext';
-import { retrySaveFailure, useSaveStatus, dismissSaveFailure, clearAllSaveFailures } from '@/lib/saveStatus';
+import { retrySaveFailure, useSaveStatus, dismissSaveFailure, clearAllSaveFailures, dismissOfflineAction } from '@/lib/saveStatus';
 import { usePWAInstall } from '@/context/PWAInstallContext';
 import { useAdmin } from '@/context/AdminContext';
 import { motion, AnimatePresence } from 'framer-motion';
 import { GlobalSearch } from './GlobalSearch';
-import { ConfirmModal } from '@/components/ui';
+import { ConfirmModal, Modal, Button } from '@/components/ui';
 
 export function Layout({ children }: { children: React.ReactNode }) {
   const [searchOpen, setSearchOpen] = useState(false);
@@ -67,12 +67,42 @@ export function Layout({ children }: { children: React.ReactNode }) {
 
       {/* Online / Sync status */}
       <ConnectionStatus isProfilePage={location === '/progress'} />
+      <OfflineActionPopup />
       <LocalNotesRecoveryNotice />
       <LocalTestCardRecoveryNotice />
 
       {/* Global Search Modal */}
       <GlobalSearch open={searchOpen} onClose={() => setSearchOpen(false)} />
     </>
+  );
+}
+
+function OfflineActionPopup() {
+  const { offlineActionBlocked } = useSaveStatus();
+  const { lang } = useLang();
+
+  return (
+    <Modal
+      isOpen={offlineActionBlocked}
+      onClose={dismissOfflineAction}
+      title={lang === 'bn' ? 'আপনি অফলাইনে আছেন' : 'You Are Offline'}
+      icon={WifiOff}
+      align="center"
+    >
+      <div className="space-y-5 text-center">
+        <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-amber-500/15 text-amber-500">
+          <WifiOff size={28} />
+        </div>
+        <p className="text-sm leading-relaxed text-muted-foreground">
+          {lang === 'bn'
+            ? 'অফলাইনে এই পরিবর্তনটি সম্পন্ন করা সম্ভব নয়। নেটওয়ার্ক চেক করুন এবং অনলাইন হলে পুনরায় চেষ্টা করুন।'
+            : 'This change cannot be completed offline. Please check your network and try again when online.'}
+        </p>
+        <Button className="w-full py-3" onClick={dismissOfflineAction}>
+          {lang === 'bn' ? 'ওকে' : 'OK'}
+        </Button>
+      </div>
+    </Modal>
   );
 }
 

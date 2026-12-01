@@ -1,5 +1,5 @@
 import { Switch, Route, Router as WouterRouter, useLocation } from "wouter";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { RefreshCw, WifiOff } from "lucide-react";
 import { ThemeProvider } from "./context/ThemeContext";
 import { AuthProvider, useAuth } from "./context/AuthContext";
@@ -27,6 +27,7 @@ import { Toaster, toast } from "sonner";
 import { Capacitor } from "@capacitor/core";
 import { App as CapacitorApp } from "@capacitor/app";
 import { handleBackOverlay } from "./lib/backHandler";
+import { hasPendingUserWrites, isOfflineActionPopupOpen, useSaveStatus } from "./lib/saveStatus";
 
 // Branded full-screen loader shown whenever auth/course data is still being
 // fetched (e.g. right after a page reload). Reuses the same animated
@@ -39,8 +40,11 @@ function LoadingScreen() {
 type ConnectionState = "checking" | "online" | "offline";
 
 async function hasInternetConnection(): Promise<boolean> {
-  // If running on localhost or loopback (e.g. IDE side-panel webview / dev), always treat as online
+  if (typeof navigator !== "undefined" && !navigator.onLine) return false;
+
+  // If running on localhost or loopback in desktop/dev browser (not Capacitor Android), treat as online
   if (
+    !Capacitor.isNativePlatform() &&
     typeof window !== "undefined" &&
     (window.location.hostname === "localhost" ||
       window.location.hostname === "127.0.0.1" ||
@@ -48,8 +52,6 @@ async function hasInternetConnection(): Promise<boolean> {
   ) {
     return true;
   }
-
-  if (typeof navigator !== "undefined" && !navigator.onLine) return false;
 
   const controller = new AbortController();
   const timeoutId = window.setTimeout(() => controller.abort(), 1500);
@@ -118,6 +120,7 @@ function OfflineScreen({ checking = false }: { checking?: boolean }) {
 }
 
 function OfflineGuard({ children }: { children: React.ReactNode }) {
+  const { offlineActionBlocked } = useSaveStatus();
   const [connection, setConnection] = useState<ConnectionState>(() =>
     typeof navigator === "undefined"
       ? "checking"
@@ -125,45 +128,50 @@ function OfflineGuard({ children }: { children: React.ReactNode }) {
         ? "checking"
         : "offline",
   );
-  const hasOpenedOnlineRef = useRef(false);
-  if (connection === "online") {
-    hasOpenedOnlineRef.current = true;
-  }
+  const prevPopupOpenRef = useRef(offlineActionBlocked);
+
+  const verifyConnection = useCallback(async (showChecking = false) => {
+    if (!navigator.onLine) {
+      setConnection("offline");
+      return;
+    }
+    if (showChecking) setConnection("checking");
+    const reachable = await hasInternetConnection();
+    setConnection(reachable ? "online" : "offline");
+  }, []);
 
   useEffect(() => {
-    let active = true;
-
-    const verifyConnection = async () => {
-      if (hasOpenedOnlineRef.current) return;
-      if (!navigator.onLine) {
-        if (active) setConnection("offline");
-        return;
-      }
-      if (active) setConnection("checking");
-      const reachable = await hasInternetConnection();
-      if (active) setConnection(reachable ? "online" : "offline");
-    };
-
     const handleOnline = () => {
-      void verifyConnection();
+      void verifyConnection(false);
     };
     const handleOffline = () => {
-      // Only show the full-screen OfflineScreen if the app hasn't opened online yet.
-      // Mid-session offline mutations are handled by OfflineActionPopup instead.
-      if (!hasOpenedOnlineRef.current) {
-        setConnection("offline");
+      // If a sync/save is in progress or the offline popup is already shown,
+      // keep the app visible so the user sees the small OfflineActionPopup first.
+      if (hasPendingUserWrites() || isOfflineActionPopupOpen()) {
+        return;
       }
+      setConnection("offline");
     };
 
     window.addEventListener("online", handleOnline);
     window.addEventListener("offline", handleOffline);
-    void verifyConnection();
+    void verifyConnection(true);
     return () => {
-      active = false;
       window.removeEventListener("online", handleOnline);
       window.removeEventListener("offline", handleOffline);
     };
-  }, []);
+  }, [verifyConnection]);
+
+  // After the user clicks OK on the OfflineActionPopup:
+  // - If still offline -> transition to the full-screen OfflineScreen.
+  // - If back online -> remain in the app normally.
+  useEffect(() => {
+    const wasOpen = prevPopupOpenRef.current;
+    prevPopupOpenRef.current = offlineActionBlocked;
+    if (wasOpen && !offlineActionBlocked) {
+      void verifyConnection(false);
+    }
+  }, [offlineActionBlocked, verifyConnection]);
 
   useEffect(() => {
     if (connection !== "checking") {

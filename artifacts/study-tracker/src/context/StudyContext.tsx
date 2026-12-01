@@ -8,7 +8,7 @@ import { doc, getDoc, getDocFromServer, getDocs, onSnapshot, collection, query, 
 import {
   setDoc, deleteDoc, writeBatch, updateDoc,
   setDocQuietly, updateDocQuietly,
-  isOfflineWriteAbortedError, notifyOfflineAction,
+  isOfflineWriteAbortedError, notifyOfflineAction, setStudyDebouncePending,
 } from '@/lib/saveStatus';
 import { db } from '@/lib/firebase';
 import { collectAllIds, filterSubjectsByIds, filterNotesMapByIds } from '@/lib/courseShare';
@@ -1070,6 +1070,7 @@ export function StudyProvider({ children }: { children: ReactNode }) {
     }
     pendingSaveRef.current = null;
     hasUnsyncedEditRef.current = false;
+    setStudyDebouncePending(false);
     setSyncStatus('idle');
     setSyncError(null);
     if (!snap || activeCourseIdRef.current !== targetCourseId) return;
@@ -2171,6 +2172,7 @@ export function StudyProvider({ children }: { children: ReactNode }) {
       }
       if (thisIsLatestPendingSave) {
         captureSyncedSnapshot(payload);
+        setStudyDebouncePending(false);
         setSyncStatus('success');
         setTimeout(() => setSyncStatus(s => s === 'success' ? 'idle' : s), 2500);
       }
@@ -2621,6 +2623,7 @@ export function StudyProvider({ children }: { children: ReactNode }) {
     hasUnsyncedEditRef.current = true;
 
     if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
+    setStudyDebouncePending(true);
     setSyncStatus('syncing');
     pendingSaveRef.current = { subjects, settings, tempNotes, overallNote, notePagesIndex, personalNotePagesIndex };
     const courseForThisSave = activeCourseId;

@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import { Capacitor } from '@capacitor/core';
 import {
   addDoc as firestoreAddDoc,
   deleteDoc as firestoreDeleteDoc,
@@ -59,6 +60,7 @@ function readStoredFailures(): SaveFailure[] {
 let failureRecords: SaveFailure[] = readStoredFailures();
 let lastSuccessAt: number | null = null;
 let offlineActionBlocked = false;
+let studyDebouncePending = false;
 let nextId = 0;
 let snapshot: SaveStatusSnapshot = {
   pending: 0,
@@ -77,6 +79,18 @@ function publish() {
   listeners.forEach(listener => listener());
 }
 
+export function setStudyDebouncePending(active: boolean) {
+  studyDebouncePending = active;
+}
+
+export function hasPendingUserWrites(): boolean {
+  return studyDebouncePending || [...pendingWrites.values()].some(write => write.showProgress);
+}
+
+export function isOfflineActionPopupOpen(): boolean {
+  return offlineActionBlocked;
+}
+
 export function notifyOfflineAction() {
   if (!offlineActionBlocked) {
     offlineActionBlocked = true;
@@ -93,8 +107,7 @@ export function dismissOfflineAction() {
 
 if (typeof window !== 'undefined') {
   window.addEventListener('offline', () => {
-    const hasActiveUserSave = [...pendingWrites.values()].some(write => write.showProgress);
-    if (hasActiveUserSave) {
+    if (hasPendingUserWrites()) {
       notifyOfflineAction();
     }
   });
@@ -103,6 +116,7 @@ if (typeof window !== 'undefined') {
 async function isInternetReachable(): Promise<boolean> {
   if (typeof navigator !== 'undefined' && !navigator.onLine) return false;
   if (
+    !Capacitor.isNativePlatform() &&
     typeof window !== 'undefined' &&
     (window.location.hostname === 'localhost' ||
       window.location.hostname === '127.0.0.1' ||

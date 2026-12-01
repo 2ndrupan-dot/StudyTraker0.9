@@ -4,10 +4,22 @@ import android.os.Bundle;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import com.getcapacitor.BridgeActivity;
+import com.google.firebase.FirebaseApp;
+import com.google.firebase.FirebaseOptions;
 
 public class MainActivity extends BridgeActivity {
     @Override
     public void onCreate(Bundle savedInstanceState) {
+        if (FirebaseApp.getApps(this).isEmpty()) {
+            FirebaseOptions options = new FirebaseOptions.Builder()
+                .setApiKey("AIzaSyAZGUkLUQ61bEyIvnp-NEYSrNF8xzxYKzA")
+                .setApplicationId("1:19815454438:web:0fa92d6250ed3df2ff0d27")
+                .setProjectId("studytraker-ef123")
+                .setStorageBucket("studytraker-ef123.firebasestorage.app")
+                .setGcmSenderId("19815454438")
+                .build();
+            FirebaseApp.initializeApp(this, options);
+        }
         super.onCreate(savedInstanceState);
     }
 

@@ -320,6 +320,9 @@ importers:
 
   artifacts/study-tracker:
     dependencies:
+      '@capacitor-firebase/authentication':
+        specifier: 8.0.0
+        version: 8.0.0(@capacitor/core@8.6.3)(firebase@12.10.0)
       '@capacitor/core':
         specifier: ^8.6.3
         version: 8.6.3
@@ -738,6 +741,15 @@ packages:
   '@babel/types@7.29.0':
     resolution: {integrity: sha512-LwdZHpScM4Qz8Xw2iKSzS+cfglZzJGvofQICy7W7v4caru4EaAmyUuO6BGrbyQ2mYV11W0U8j5mBhd14dd3B0A==}
     engines: {node: '>=6.9.0'}
+
+  '@capacitor-firebase/authentication@8.0.0':
+    resolution: {integrity: sha512-MJaddoJIL9QMEPgHJqYdNgG7Nm/W8xAge6UsLjMlU3Pwoyh9N5n0XjGfqfhmlcy68lycbEHNbyjMy/e6dSWOqQ==}
+    peerDependencies:
+      '@capacitor/core': '>=8.0.0'
+      firebase: ^12.6.0
+    peerDependenciesMeta:
+      firebase:
+        optional: true
 
   '@capacitor/android@8.6.3':
     resolution: {integrity: sha512-hTRLGYBUr7UoFSvn+1dnTwgPV7q0FgcTAVA6Y2i0wYzEkq3vR3oSaIs6ERO8WiqeIAupbbL74iG3OwM7BA1bcQ==}
@@ -4584,6 +4596,12 @@ snapshots:
     dependencies:
       '@babel/helper-string-parser': 7.27.1
       '@babel/helper-validator-identifier': 7.28.5
+
+  '@capacitor-firebase/authentication@8.0.0(@capacitor/core@8.6.3)(firebase@12.10.0)':
+    dependencies:
+      '@capacitor/core': 8.6.3
+    optionalDependencies:
+      firebase: 12.10.0
 
   '@capacitor/android@8.6.3(@capacitor/core@8.6.3)':
     dependencies:

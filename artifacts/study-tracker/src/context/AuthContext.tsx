@@ -13,8 +13,12 @@ import {
   browserLocalPersistence,
   EmailAuthProvider,
   reauthenticateWithCredential,
+  GoogleAuthProvider,
+  signInWithCredential,
   type User as FirebaseUser,
 } from 'firebase/auth';
+import { Capacitor } from '@capacitor/core';
+import { FirebaseAuthentication } from '@capacitor-firebase/authentication';
 import { doc, getDoc } from 'firebase/firestore';
 import { setDoc, trackSave } from '@/lib/saveStatus';
 import { auth, db, googleProvider } from '@/lib/firebase';
@@ -228,6 +232,47 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const signInWithGoogle = async () => {
     setError('');
+    if (Capacitor.isNativePlatform()) {
+      const isUserCancellation = (err: any) => {
+        const msg = String(err?.message || '').toLowerCase();
+        const code = String(err?.code || '').toLowerCase();
+        return msg.includes('cancel') || code.includes('cancel') || code === '12501';
+      };
+
+      try {
+        let result;
+        try {
+          result = await FirebaseAuthentication.signInWithGoogle({
+            skipNativeAuth: true,
+            useCredentialManager: true,
+          });
+        } catch (credErr: any) {
+          if (isUserCancellation(credErr)) {
+            throw credErr;
+          }
+          // Fall back to GoogleSignInClient when Credential Manager isn't
+          // available/configured on older or custom Android ROMs.
+          result = await FirebaseAuthentication.signInWithGoogle({
+            skipNativeAuth: true,
+            useCredentialManager: false,
+          });
+        }
+
+        const idToken = result?.credential?.idToken;
+        if (!idToken) {
+          throw new Error('Missing Google ID token');
+        }
+        const credential = GoogleAuthProvider.credential(idToken);
+        await signInWithCredential(auth, credential);
+        return;
+      } catch (e: any) {
+        if (!isUserCancellation(e)) {
+          setError('googleSignInFailed');
+        }
+        throw e;
+      }
+    }
+
     try {
       await signInWithPopup(auth, googleProvider);
     } catch (e: any) {
@@ -257,6 +302,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   const logout = async () => {
+    if (Capacitor.isNativePlatform()) {
+      await FirebaseAuthentication.signOut().catch(() => {});
+    }
     await signOut(auth);
     setUser(null);
   };

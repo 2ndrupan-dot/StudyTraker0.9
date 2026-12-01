@@ -8,6 +8,7 @@ import { doc, getDoc, getDocFromServer, getDocs, onSnapshot, collection, query, 
 import {
   setDoc, deleteDoc, writeBatch, updateDoc,
   setDocQuietly, updateDocQuietly,
+  isOfflineWriteAbortedError, notifyOfflineAction,
 } from '@/lib/saveStatus';
 import { db } from '@/lib/firebase';
 import { collectAllIds, filterSubjectsByIds, filterNotesMapByIds } from '@/lib/courseShare';
@@ -1052,6 +1053,45 @@ export function StudyProvider({ children }: { children: ReactNode }) {
   // remote onSnapshot. Without this, every incoming remote update would be
   // immediately re-saved to Firestore with a new timestamp, creating a sync loop.
   const skipNextSaveRef = useRef(false);
+  const lastSyncedSnapshotRef = useRef<StudyData | null>(null);
+  const captureSyncedSnapshot = (data: StudyData) => {
+    try {
+      lastSyncedSnapshotRef.current = JSON.parse(JSON.stringify(data)) as StudyData;
+    } catch {
+      lastSyncedSnapshotRef.current = data;
+    }
+  };
+  const rollbackCourseToLastSynced = (targetCourseId: string) => {
+    const snap = lastSyncedSnapshotRef.current;
+    const currentUser = userRef.current;
+    if (saveTimerRef.current) {
+      clearTimeout(saveTimerRef.current);
+      saveTimerRef.current = null;
+    }
+    pendingSaveRef.current = null;
+    hasUnsyncedEditRef.current = false;
+    setSyncStatus('idle');
+    setSyncError(null);
+    if (!snap || activeCourseIdRef.current !== targetCourseId) return;
+
+    skipNextSaveRef.current = true;
+    setSubjects(snap.subjects || []);
+    if (snap.settings) setSettings(snap.settings);
+    setTempNotes(snap.tempNotes || []);
+    setOverallNote(snap.overallNote || '');
+    setNotePagesIndex(snap.notePagesIndex || []);
+    setPersonalNotePagesIndex(snap.personalNotePagesIndex || []);
+    lastSavedAt.current = snap.savedAt ?? lastSavedAt.current;
+
+    if (currentUser) {
+      const lsKey = `@study_data_${targetCourseId}_${currentUser.email}`;
+      void writeLocalCourseSnapshot(lsKey, snap, false);
+      try {
+        localStorage.removeItem(courseNoteRecoveryDraftKey(currentUser.id, targetCourseId));
+        localStorage.removeItem(recoveryNotesBaselineKey(currentUser.id, targetCourseId));
+      } catch { /* ignore */ }
+    }
+  };
   // True while this device has a local edit not yet confirmed written to
   // Firestore (mirrors the `${lsKey}__unsynced` localStorage flag, kept as a
   // ref too for synchronous checks inside the onSnapshot callback).
@@ -2130,6 +2170,7 @@ export function StudyProvider({ children }: { children: ReactNode }) {
         pendingSaveRef.current = null;
       }
       if (thisIsLatestPendingSave) {
+        captureSyncedSnapshot(payload);
         setSyncStatus('success');
         setTimeout(() => setSyncStatus(s => s === 'success' ? 'idle' : s), 2500);
       }
@@ -2205,6 +2246,10 @@ export function StudyProvider({ children }: { children: ReactNode }) {
         }
       })();
     } catch (err) {
+      if (isOfflineWriteAbortedError(err) || (typeof navigator !== 'undefined' && !navigator.onLine)) {
+        rollbackCourseToLastSynced(currentCourseId);
+        return;
+      }
       console.error('[StudyContext] Firestore save failed:', err);
       setSyncStatus('failed');
       const failure = err as { code?: string; message?: string };
@@ -2512,6 +2557,7 @@ export function StudyProvider({ children }: { children: ReactNode }) {
       // skipNextSaveRef during the boot window. Clear it here so the very
       // first user edit after load isn't silently swallowed.
       skipNextSaveRef.current = false;
+      captureSyncedSnapshot({ subjects, settings, tempNotes, overallNote, notePagesIndex, personalNotePagesIndex, savedAt: lastSavedAt.current });
       return;
     }
     // Note: this used to bail out entirely whenever `subjects.length === 0`,
@@ -2532,10 +2578,17 @@ export function StudyProvider({ children }: { children: ReactNode }) {
       // Use lastSavedAt.current (= the remote savedAt, set in onSnapshot) so the
       // localStorage entry keeps the original timestamp — not a fresh Date.now().
       const remotePayload: StudyData = { subjects, settings, tempNotes, overallNote, notePagesIndex, personalNotePagesIndex, savedAt: lastSavedAt.current };
+      captureSyncedSnapshot(remotePayload);
       if (lsKey) void writeLocalCourseSnapshot(lsKey, remotePayload, hasUnsyncedEditRef.current);
       if (user && activeCourseId && !hasUnsyncedEditRef.current) {
         clearRecoveryNotesBaseline(recoveryNotesBaselineKey(user.id, activeCourseId));
       }
+      return;
+    }
+
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      notifyOfflineAction();
+      rollbackCourseToLastSynced(activeCourseId);
       return;
     }
 

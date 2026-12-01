@@ -125,11 +125,16 @@ function OfflineGuard({ children }: { children: React.ReactNode }) {
         ? "checking"
         : "offline",
   );
+  const hasOpenedOnlineRef = useRef(false);
+  if (connection === "online") {
+    hasOpenedOnlineRef.current = true;
+  }
 
   useEffect(() => {
     let active = true;
 
     const verifyConnection = async () => {
+      if (hasOpenedOnlineRef.current) return;
       if (!navigator.onLine) {
         if (active) setConnection("offline");
         return;
@@ -142,7 +147,13 @@ function OfflineGuard({ children }: { children: React.ReactNode }) {
     const handleOnline = () => {
       void verifyConnection();
     };
-    const handleOffline = () => setConnection("offline");
+    const handleOffline = () => {
+      // Only show the full-screen OfflineScreen if the app hasn't opened online yet.
+      // Mid-session offline mutations are handled by OfflineActionPopup instead.
+      if (!hasOpenedOnlineRef.current) {
+        setConnection("offline");
+      }
+    };
 
     window.addEventListener("online", handleOnline);
     window.addEventListener("offline", handleOffline);

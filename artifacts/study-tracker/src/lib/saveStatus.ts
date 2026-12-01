@@ -127,6 +127,18 @@ async function isInternetReachable(): Promise<boolean> {
   }
 }
 
+export class OfflineWriteAbortedError extends Error {
+  constructor() {
+    super('Offline: change cancelled because internet connection is unavailable.');
+    this.name = 'OfflineWriteAbortedError';
+  }
+}
+
+export function isOfflineWriteAbortedError(error: unknown): boolean {
+  return error instanceof OfflineWriteAbortedError ||
+    (error instanceof Error && error.name === 'OfflineWriteAbortedError');
+}
+
 function isNetworkFailureError(error: unknown): boolean {
   const msg = getErrorMessage(error).toLowerCase();
   return (
@@ -300,38 +312,82 @@ export async function trackSave<T>(
   const retry = resourceKey
     ? () => latestRetryActions.get(resourceKey)?.() ?? action()
     : action;
-  const id = beginSave(label, retry, resourceKey, showProgress);
-
   if (showProgress && typeof navigator !== 'undefined' && !navigator.onLine) {
-    const offlineErr = new Error('Offline: unable to sync changes without internet connection.');
     notifyOfflineAction();
-    failSave(id, offlineErr);
-    throw offlineErr;
+    throw new OfflineWriteAbortedError();
   }
 
+  const id = beginSave(label, retry, resourceKey, showProgress);
   let settled = false;
-  const offlineProbeTimer = showProgress && typeof window !== 'undefined'
-    ? window.setTimeout(() => {
-        if (settled) return;
-        void isInternetReachable().then(reachable => {
-          if (!settled && !reachable) {
-            notifyOfflineAction();
-          }
-        });
-      }, 4000)
-    : undefined;
+  let abortWrite: ((reason: Error) => void) | undefined;
+  let offlineProbeTimer: number | undefined;
+  let onOffline: (() => void) | undefined;
+
+  const cleanupMonitoring = () => {
+    if (offlineProbeTimer !== undefined && typeof window !== 'undefined') {
+      window.clearTimeout(offlineProbeTimer);
+    }
+    if (onOffline && typeof window !== 'undefined') {
+      window.removeEventListener('offline', onOffline);
+    }
+  };
+
+  const abortPromise = showProgress
+    ? new Promise<never>((_, reject) => {
+        abortWrite = reject;
+      })
+    : null;
+
+  const triggerOfflineAbort = () => {
+    if (settled) return;
+    settled = true;
+    cleanupMonitoring();
+    pendingWrites.delete(id);
+    cleanupRetryAction(resourceKey);
+    notifyOfflineAction();
+    publish();
+    abortWrite?.(new OfflineWriteAbortedError());
+  };
+
+  if (showProgress && typeof window !== 'undefined') {
+    onOffline = () => triggerOfflineAbort();
+    window.addEventListener('offline', onOffline);
+    offlineProbeTimer = window.setTimeout(() => {
+      if (settled) return;
+      void isInternetReachable().then(reachable => {
+        if (!settled && !reachable) {
+          triggerOfflineAbort();
+        }
+      });
+    }, 4000);
+  }
 
   try {
-    const result = await action();
+    const actionPromise = action();
+    // Prevent unhandled rejection if actionPromise settles after offline abort
+    actionPromise.catch(() => {});
+    const result = abortPromise
+      ? await Promise.race([actionPromise, abortPromise])
+      : await actionPromise;
     settled = true;
-    if (offlineProbeTimer !== undefined) window.clearTimeout(offlineProbeTimer);
+    cleanupMonitoring();
     completeSave(id);
     return result;
   } catch (error) {
     settled = true;
-    if (offlineProbeTimer !== undefined) window.clearTimeout(offlineProbeTimer);
+    cleanupMonitoring();
+    if (isOfflineWriteAbortedError(error)) {
+      pendingWrites.delete(id);
+      cleanupRetryAction(resourceKey);
+      publish();
+      throw error;
+    }
     if (showProgress && ((typeof navigator !== 'undefined' && !navigator.onLine) || isNetworkFailureError(error))) {
+      pendingWrites.delete(id);
+      cleanupRetryAction(resourceKey);
       notifyOfflineAction();
+      publish();
+      throw new OfflineWriteAbortedError();
     }
     failSave(id, error);
     throw error;

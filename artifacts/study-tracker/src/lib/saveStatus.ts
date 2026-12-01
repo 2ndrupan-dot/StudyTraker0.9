@@ -91,6 +91,15 @@ export function dismissOfflineAction() {
   }
 }
 
+if (typeof window !== 'undefined') {
+  window.addEventListener('offline', () => {
+    const hasActiveUserSave = [...pendingWrites.values()].some(write => write.showProgress);
+    if (hasActiveUserSave) {
+      notifyOfflineAction();
+    }
+  });
+}
+
 async function isInternetReachable(): Promise<boolean> {
   if (typeof navigator !== 'undefined' && !navigator.onLine) return false;
   if (

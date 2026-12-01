@@ -34,7 +34,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
         <SideNav onSearch={() => setSearchOpen(true)} />
         <main className="flex-1 ml-64 min-h-[100dvh]">
           <div className="max-w-4xl mx-auto">
-            <AnimatePresence mode="wait">
+            <AnimatePresence mode="wait" initial={false}>
               <motion.div
                 key={location}
                 initial={{ opacity: 0, y: 8 }}
@@ -51,7 +51,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
 
       {/* Mobile: full-screen with bottom nav */}
       <div className="md:hidden w-full min-h-[100dvh] bg-background relative overflow-x-clip pb-[80px]">
-        <AnimatePresence mode="wait">
+        <AnimatePresence mode="wait" initial={false}>
           <motion.div
             key={location}
             initial={{ opacity: 0, y: 12, scale: 0.99 }}

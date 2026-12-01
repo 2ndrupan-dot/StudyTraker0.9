@@ -9,7 +9,7 @@ import { computeGranularProgress, formatProgressPercent } from '@/lib/timeEngine
 import { useLang } from '@/context/LangContext';
 import { useTheme } from '@/context/ThemeContext';
 import { Layout } from '@/components/Layout';
-import { Settings, LogOut, User as UserIcon, BookOpen, Target, ShieldCheck, Camera, CalendarDays, CheckCircle2, Plus, ArrowLeftRight, BookMarked, Pencil, BookOpenCheck, NotebookPen, StickyNote, Trash2, Search, ChevronRight, Globe, RotateCcw, AlertTriangle, Clock, Share2, TrendingUp, TrendingDown, Minus, Flame, Brain, Landmark, Calculator, Atom, FlaskConical, Dna, Leaf, Laptop, Languages, Scale, Lightbulb, Compass, Calendar, GraduationCap, Sun, Moon, Glasses, Sparkles } from 'lucide-react';
+import { Settings, LogOut, User as UserIcon, BookOpen, Target, ShieldCheck, Camera, CalendarDays, CheckCircle2, Plus, ArrowLeftRight, BookMarked, Pencil, Lock, BookOpenCheck, NotebookPen, StickyNote, Trash2, Search, ChevronRight, Globe, RotateCcw, AlertTriangle, Clock, Share2, TrendingUp, TrendingDown, Minus, Flame, Brain, Landmark, Calculator, Atom, FlaskConical, Dna, Leaf, Laptop, Languages, Scale, Lightbulb, Compass, Calendar, GraduationCap, Sun, Moon, Glasses, Sparkles } from 'lucide-react';
 import { NotificationBell } from '@/components/NotificationBell';
 import { Countdown } from '@/components/Countdown';
 import { useAdmin } from '@/context/AdminContext';
@@ -749,7 +749,6 @@ export function Progress() {
           </div>
           <div className="flex-1 min-w-0">
             <h2 className="text-lg font-bold text-foreground leading-tight truncate">{user?.name}</h2>
-            <p className="text-sm text-muted-foreground font-medium truncate">{user?.email}</p>
             <p className="text-xs text-primary/70 font-medium mt-0.5">{t('editProfile')}</p>
           </div>
           <div className="h-8 w-8 rounded-full bg-secondary flex items-center justify-center text-muted-foreground group-hover:bg-primary/10 transition-colors">
@@ -1220,9 +1219,69 @@ export function Progress() {
           </div>
 
           <div className="border-t border-border/40 pt-4 space-y-3">
-            <Input placeholder={t('name')} value={profileForm.name} onChange={e => setProfileForm({ ...profileForm, name: e.target.value })} />
-            <Input type="password" placeholder={t('currentPass')} value={profileForm.currentPass} onChange={e => setProfileForm({ ...profileForm, currentPass: e.target.value })} />
-            <Input type="password" placeholder={t('newPasswordOp')} value={profileForm.newPass} onChange={e => setProfileForm({ ...profileForm, newPass: e.target.value })} />
+            <div className="relative">
+              <Input
+                placeholder={t('name')}
+                value={profileForm.name}
+                onChange={e => setProfileForm({ ...profileForm, name: e.target.value })}
+                className="pr-10"
+              />
+              <span
+                className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-primary/70"
+                title={lang === 'bn' ? 'এডিট করা যাবে' : 'Editable'}
+              >
+                <Pencil size={15} />
+              </span>
+            </div>
+
+            <div className="relative">
+              <Input
+                type="email"
+                value={user?.email || ''}
+                readOnly
+                disabled
+                aria-label="Email"
+                className="pr-10 bg-secondary/40 text-muted-foreground cursor-not-allowed opacity-85"
+              />
+              <span
+                className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground"
+                title={lang === 'bn' ? 'এডিট করা যাবে না' : 'Not editable'}
+              >
+                <Lock size={15} />
+              </span>
+            </div>
+
+            <div className="relative">
+              <Input
+                type="password"
+                placeholder={t('currentPass')}
+                value={profileForm.currentPass}
+                onChange={e => setProfileForm({ ...profileForm, currentPass: e.target.value })}
+                className="pr-10"
+              />
+              <span
+                className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-primary/70"
+                title={lang === 'bn' ? 'এডিট করা যাবে' : 'Editable'}
+              >
+                <Pencil size={15} />
+              </span>
+            </div>
+
+            <div className="relative">
+              <Input
+                type="password"
+                placeholder={t('newPasswordOp')}
+                value={profileForm.newPass}
+                onChange={e => setProfileForm({ ...profileForm, newPass: e.target.value })}
+                className="pr-10"
+              />
+              <span
+                className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-primary/70"
+                title={lang === 'bn' ? 'এডিট করা যাবে' : 'Editable'}
+              >
+                <Pencil size={15} />
+              </span>
+            </div>
           </div>
           {profileError && (
             <p className="text-destructive text-sm bg-destructive/10 rounded-xl px-3 py-2">{profileError}</p>

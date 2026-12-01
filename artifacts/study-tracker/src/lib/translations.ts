@@ -5,7 +5,7 @@ export const translations = {
     // Auth
     login: "Login",
     register: "Register",
-    email: "Email (Gmail)",
+    email: "Email ( Gmail )",
     password: "Password",
     name: "Full Name",
     confirmPassword: "Confirm Password",
@@ -516,7 +516,7 @@ export const translations = {
     // Auth
     login: "লগইন",
     register: "রেজিস্ট্রেশন",
-    email: "ইমেইল (Gmail)",
+    email: "ইমেইল ( Gmail )",
     password: "পাসওয়ার্ড",
     name: "পুরো নাম",
     confirmPassword: "পাসওয়ার্ড নিশ্চিত করুন",

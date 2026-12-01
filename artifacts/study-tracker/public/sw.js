@@ -5,10 +5,10 @@
    - Same-origin static assets (JS/CSS/images/fonts): stale-while-revalidate.
    - Firestore/Firebase API calls: never intercepted (Firebase has its own offline persistence).
 */
-const VERSION = 'studytrack-v4';
+const VERSION = 'studytrack-v5';
 const SHELL_CACHE = `${VERSION}-shell`;
 const ASSET_CACHE = `${VERSION}-assets`;
-const SHELL = ['/', '/index.html', '/favicon.svg', '/manifest.webmanifest'];
+const SHELL = ['/', '/index.html', '/icon-192.png', '/manifest.webmanifest'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(

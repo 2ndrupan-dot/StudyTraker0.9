@@ -75,17 +75,38 @@ async function hasInternetConnection(): Promise<boolean> {
   }
 }
 
-function OfflineScreen({ checking = false }: { checking?: boolean }) {
+function OfflineScreen({
+  checking = false,
+  onRetry,
+  overlay = false,
+}: {
+  checking?: boolean;
+  onRetry?: () => void;
+  overlay?: boolean;
+}) {
   const [isReloading, setIsReloading] = useState(false);
 
   const reload = () => {
     if (isReloading || checking) return;
     setIsReloading(true);
+    if (onRetry) {
+      window.setTimeout(() => {
+        setIsReloading(false);
+        onRetry();
+      }, 400);
+      return;
+    }
     window.setTimeout(() => window.location.reload(), 700);
   };
 
   return (
-    <main className="min-h-[100dvh] flex items-center justify-center bg-gradient-to-br from-indigo-50 via-white to-purple-50 px-6 py-10">
+    <main
+      className={
+        overlay
+          ? "fixed inset-0 z-[9999] min-h-[100dvh] flex items-center justify-center bg-gradient-to-br from-indigo-50 via-white to-purple-50 px-6 py-10"
+          : "min-h-[100dvh] flex items-center justify-center bg-gradient-to-br from-indigo-50 via-white to-purple-50 px-6 py-10"
+      }
+    >
       <div className="w-full max-w-md rounded-3xl border border-indigo-100 bg-white/90 p-8 text-center shadow-xl shadow-indigo-100/60 backdrop-blur-sm">
         <div className="mx-auto mb-6 flex h-20 w-20 items-center justify-center rounded-3xl bg-indigo-50 text-primary">
           <WifiOff size={40} strokeWidth={1.8} aria-hidden="true" />
@@ -129,6 +150,10 @@ function OfflineGuard({ children }: { children: React.ReactNode }) {
         : "offline",
   );
   const prevPopupOpenRef = useRef(offlineActionBlocked);
+  const hasMountedAppRef = useRef(false);
+  if (connection === "online") {
+    hasMountedAppRef.current = true;
+  }
 
   const verifyConnection = useCallback(async (showChecking = false) => {
     if (!navigator.onLine) {
@@ -156,9 +181,25 @@ function OfflineGuard({ children }: { children: React.ReactNode }) {
     window.addEventListener("online", handleOnline);
     window.addEventListener("offline", handleOffline);
     void verifyConnection(true);
+
+    let appStateHandle: { remove: () => Promise<void> } | undefined;
+    let active = true;
+    if (Capacitor.isNativePlatform()) {
+      CapacitorApp.addListener("appStateChange", ({ isActive }) => {
+        if (isActive) {
+          void verifyConnection(false);
+        }
+      }).then((listener) => {
+        if (active) appStateHandle = listener;
+        else listener.remove();
+      });
+    }
+
     return () => {
+      active = false;
       window.removeEventListener("online", handleOnline);
       window.removeEventListener("offline", handleOffline);
+      appStateHandle?.remove();
     };
   }, [verifyConnection]);
 
@@ -179,10 +220,27 @@ function OfflineGuard({ children }: { children: React.ReactNode }) {
     }
   }, [connection]);
 
-  if (connection !== "online") {
-    return <OfflineScreen checking={connection === "checking"} />;
+  if (!hasMountedAppRef.current) {
+    if (connection !== "online") {
+      return <OfflineScreen checking={connection === "checking"} />;
+    }
+    return <>{children}</>;
   }
-  return <>{children}</>;
+
+  // Once the app has opened, keep children mounted in memory (e.g. active TestRunner question)
+  // and render OfflineScreen as a full-screen overlay when connection drops.
+  return (
+    <>
+      {children}
+      {connection !== "online" && (
+        <OfflineScreen
+          overlay
+          checking={connection === "checking"}
+          onRetry={() => void verifyConnection(true)}
+        />
+      )}
+    </>
+  );
 }
 
 function ProtectedRoute({ component: Component }: { component: React.ComponentType }) {
@@ -235,7 +293,9 @@ function RouteTracker() {
   }, [location]);
   useEffect(() => {
     if (user && RESTORABLE_ROUTES.includes(location)) {
-      localStorage.setItem(LAST_ROUTE_KEY, location);
+      try {
+        sessionStorage.setItem(LAST_ROUTE_KEY, location);
+      } catch { /* ignore */ }
     }
   }, [location, user]);
   return null;
@@ -334,12 +394,17 @@ function Router() {
   const { user, loading } = useAuth();
   const [restored, setRestored] = useState(false);
 
-  // On first authenticated load, go back to wherever the user was
+  // On first authenticated load, go back to the current session's route on reload,
+  // or /today when launched fresh (e.g. after swiping the app away from Recents).
   const savedRoute = !loading && user && !restored
     ? (() => {
         setRestored(true);
-        const r = localStorage.getItem(LAST_ROUTE_KEY);
-        return r && RESTORABLE_ROUTES.includes(r) ? r : '/today';
+        try {
+          const r = sessionStorage.getItem(LAST_ROUTE_KEY);
+          return r && RESTORABLE_ROUTES.includes(r) ? r : '/today';
+        } catch {
+          return '/today';
+        }
       })()
     : null;
 

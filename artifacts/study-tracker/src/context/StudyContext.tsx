@@ -19,7 +19,7 @@ import { readLocalCourseSnapshot, writeLocalCourseSnapshot } from '@/lib/localSt
 // requires the paid Blaze plan; this app targets the free Spark plan).
 // Set to 350 KB safe limit (well below Firestore's 1 MB entity limit to account
 // for indexing, map key metadata, and protobuf wire overhead).
-const FIRESTORE_NOTE_LIMIT = 350_000; // 350 KB safe threshold
+const FIRESTORE_NOTE_LIMIT = 180_000; // 180 KB safe threshold per single Firestore document
 
 /** Real UTF-8 byte length, reused below for bin-packing chunk sizes. */
 // (byteSize is defined further below; declared here only in comments to avoid
@@ -113,14 +113,14 @@ function reassembleEntries(entries: Array<[string, string]>): Record<string, str
  *  looks like. */
 async function writeChunks(colRef: CollectionReference, chunks: Array<Record<string, string>>): Promise<string> {
   const generation = doc(colRef).id;
-  for (let start = 0; start < chunks.length; start += 4) {
-    const batch = writeBatch(db);
-    chunks.slice(start, start + 4).forEach((data, offset) => {
-      const index = start + offset;
-      const pairs = Object.entries(data).map(([k, v]) => ({ k, v }));
-      batch.set(doc(colRef, `${generation}_${index}`), { generation, data: pairs });
-    });
-    await batch.commit();
+  for (let start = 0; start < chunks.length; start += 2) {
+    await Promise.all(
+      chunks.slice(start, start + 2).map((data, offset) => {
+        const index = start + offset;
+        const pairs = Object.entries(data).map(([k, v]) => ({ k, v }));
+        return setDoc(doc(colRef, `${generation}_${index}`), { generation, data: pairs });
+      }),
+    );
   }
   return generation;
 }
@@ -240,13 +240,13 @@ function packElements(elements: NoteElement[], limit: number): NoteElement[][] {
 /** Stage a new element-chunk generation without touching the currently active one. */
 async function writeElementChunks(colRef: CollectionReference, chunks: NoteElement[][]): Promise<string> {
   const generation = doc(colRef).id;
-  for (let start = 0; start < chunks.length; start += 4) {
-    const batch = writeBatch(db);
-    chunks.slice(start, start + 4).forEach((elements, offset) => {
-      const index = start + offset;
-      batch.set(doc(colRef, `${generation}_${index}`), { generation, elements });
-    });
-    await batch.commit();
+  for (let start = 0; start < chunks.length; start += 2) {
+    await Promise.all(
+      chunks.slice(start, start + 2).map((elements, offset) => {
+        const index = start + offset;
+        return setDoc(doc(colRef, `${generation}_${index}`), { generation, elements });
+      }),
+    );
   }
   return generation;
 }
@@ -2128,11 +2128,10 @@ export function StudyProvider({ children }: { children: ReactNode }) {
           notesGuardArmedRef.current = false;
         }
 
-        // Save courseNotes and studyData in PARALLEL to slash latency in half!
-        await Promise.all([
-          writeCourseNotesSnapshot(notesDocRef, notesData, savedAt, remoteWasChunked),
-          setDoc(docRef, mainPayload, { merge: false }),
-        ]);
+        // Write courseNotes first so other devices (e.g. APK) never observe studyData updates
+        // before the accompanying courseNotes chunks are committed in Firestore.
+        await writeCourseNotesSnapshot(notesDocRef, notesData, savedAt, remoteWasChunked);
+        await setDoc(docRef, mainPayload, { merge: false });
       } else {
         // Fast path: Only write studyData! No companion read/write needed!
         await setDoc(docRef, mainPayload, { merge: false });
@@ -3201,7 +3200,12 @@ export function StudyProvider({ children }: { children: ReactNode }) {
               clearLocalNotePageRecovery('personal-page', pageId);
             }
             return;
-          } catch {
+          } catch (err: unknown) {
+            if (isOfflineWriteAbortedError(err)) {
+              setSyncStatus('idle');
+              setSyncError(null);
+              return;
+            }
             if (attempt < 3) {
               await new Promise(r => setTimeout(r, 800 * Math.pow(2, attempt - 1)));
             }
@@ -3374,7 +3378,12 @@ export function StudyProvider({ children }: { children: ReactNode }) {
               clearLocalNotePageRecovery('prompt-page', pageId);
             }
             return;
-          } catch {
+          } catch (err: unknown) {
+            if (isOfflineWriteAbortedError(err)) {
+              setSyncStatus('idle');
+              setSyncError(null);
+              return;
+            }
             if (attempt < 3) {
               await new Promise(r => setTimeout(r, 800 * Math.pow(2, attempt - 1)));
             }
@@ -4270,6 +4279,11 @@ export function StudyProvider({ children }: { children: ReactNode }) {
             setTimeout(() => setSyncStatus(s => s === 'success' ? 'idle' : s), 2500);
             return; // success
           } catch (err: unknown) {
+            if (isOfflineWriteAbortedError(err)) {
+              setSyncStatus('idle');
+              setSyncError(null);
+              return;
+            }
             const code = (err as { code?: string })?.code ?? 'unknown';
             const msg = (err as { message?: string })?.message ?? '';
             if (attempt < 3) {

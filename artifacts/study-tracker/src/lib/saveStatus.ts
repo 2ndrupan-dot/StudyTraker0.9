@@ -101,10 +101,12 @@ export function notifyOfflineAction() {
 }
 
 export function dismissOfflineAction() {
+  pendingWrites.clear();
+  studyDebouncePending = false;
   if (offlineActionBlocked) {
     offlineActionBlocked = false;
-    publish();
   }
+  publish();
 }
 
 if (typeof window !== 'undefined') {
@@ -127,7 +129,7 @@ async function isInternetReachable(): Promise<boolean> {
     return typeof navigator !== 'undefined' ? navigator.onLine : true;
   }
   const controller = new AbortController();
-  const timeoutId = window.setTimeout(() => controller.abort(), 2000);
+  const timeoutId = window.setTimeout(() => controller.abort(), 5000);
   try {
     await fetch('https://www.gstatic.com/generate_204', {
       method: 'GET',
@@ -373,7 +375,7 @@ export async function trackSave<T>(
           triggerOfflineAbort();
         }
       });
-    }, 4000);
+    }, 15000);
   }
 
   try {

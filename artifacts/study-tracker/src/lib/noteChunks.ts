@@ -19,7 +19,7 @@ import {
 
 // Keep every single Firestore document well under the 1 MB entity limit
 // (leaving room for protobuf wire overhead and array/map metadata).
-export const FIRESTORE_NOTE_LIMIT = 180_000;
+export const FIRESTORE_NOTE_LIMIT = 400_000;
 
 export const byteSize = (s: string): number => new TextEncoder().encode(s).length;
 

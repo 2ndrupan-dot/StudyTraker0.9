@@ -431,6 +431,12 @@ export function Subjects() {
   const canAddItems = !activeSharedMeta || activeSharedMeta.permissions.addItems !== false;
   // Can the user edit/delete/reorder items? Never allowed for shared courses.
   const canEditItems = !activeSharedMeta;
+  // Normal users cannot copy/paste subjects unless they are admin OR an admin
+  // explicitly granted `copySubjects` permission on a shared course.
+  const canCopySubjectsHere = isAdmin || activeSharedMeta?.permissions.copySubjects === true;
+  const hasAnyCopySubjectPermission =
+    isAdmin || Object.values(sharedCoursesMeta).some(meta => meta.permissions.copySubjects === true);
+  const canPasteSubjectsHere = canAddItems && (isAdmin || activeSharedMeta?.permissions.copySubjects === true || hasAnyCopySubjectPermission);
 
   const [reorderMode, setReorderMode] = useState(false);
   const registerTrunkRoot = useTreeTrunk();
@@ -588,6 +594,10 @@ export function Subjects() {
   const showTimePicker = activePath.level !== 'point' && !(modal === 'edit' && activePath.level === 'subject');
 
   const openCopyModal = (subj: Subject) => {
+    if (!canCopySubjectsHere) {
+      toast.error(lang === 'bn' ? 'সাবজেক্ট কপি করার অনুমতি নেই' : 'You do not have permission to copy subjects');
+      return;
+    }
     setCopyModalSubject(subj);
   };
 
@@ -622,8 +632,8 @@ export function Subjects() {
   };
 
   const handlePasteSubject = async () => {
-    if (!canAddItems) {
-      toast.error(lang === 'bn' ? 'আপনার এই কোর্সে সাবজেক্ট যোগ করার অনুমতি নেই' : 'You do not have permission to add subjects to this course');
+    if (!canPasteSubjectsHere) {
+      toast.error(lang === 'bn' ? 'আপনার সাবজেক্ট পেস্ট করার অনুমতি নেই' : 'You do not have permission to paste subjects');
       return;
     }
 
@@ -1144,13 +1154,15 @@ export function Subjects() {
                           >
                             <RotateCcw size={11} />
                           </button>
-                          <button
-                            onClick={e => { e.stopPropagation(); openCopyModal(subj); }}
-                            className="p-1 text-muted-foreground hover:bg-sky-500/10 hover:text-sky-600 dark:text-slate-300 dark:hover:text-sky-400 rounded-full transition-colors"
-                            title={lang === 'bn' ? 'সাবজেক্ট কপি করুন' : 'Copy Subject Structure'}
-                          >
-                            <Copy size={11} />
-                          </button>
+                          {canCopySubjectsHere && (
+                            <button
+                              onClick={e => { e.stopPropagation(); openCopyModal(subj); }}
+                              className="p-1 text-muted-foreground hover:bg-sky-500/10 hover:text-sky-600 dark:text-slate-300 dark:hover:text-sky-400 rounded-full transition-colors"
+                              title={lang === 'bn' ? 'সাবজেক্ট কপি করুন' : 'Copy Subject Structure'}
+                            >
+                              <Copy size={11} />
+                            </button>
+                          )}
                           {canEditItems && <>
                             <button
                               onClick={e => { e.stopPropagation(); openEdit('subject', { subjId: subj.id }, subj.title, undefined, subj.allocatedDays); }}
@@ -1711,9 +1723,11 @@ export function Subjects() {
                 <Button onClick={() => openAdd('subject', {})} className="px-4 py-2 text-xs">
                   <Plus size={14} className="mr-1" /> {t('addSubject')}
                 </Button>
-                <Button onClick={handlePasteSubject} variant="outline" className="px-4 py-2 text-xs border-purple-400/50 text-purple-600 dark:text-purple-400 hover:bg-purple-500/10">
-                  <ClipboardPaste size={14} className="mr-1" /> {lang === 'bn' ? 'পেস্ট সাবজেক্ট' : 'Paste Subject'}
-                </Button>
+                {canPasteSubjectsHere && (
+                  <Button onClick={handlePasteSubject} variant="outline" className="px-4 py-2 text-xs border-purple-400/50 text-purple-600 dark:text-purple-400 hover:bg-purple-500/10">
+                    <ClipboardPaste size={14} className="mr-1" /> {lang === 'bn' ? 'পেস্ট সাবজেক্ট' : 'Paste Subject'}
+                  </Button>
+                )}
               </div>
             )}
           </motion.div>
@@ -1729,7 +1743,7 @@ export function Subjects() {
         icon={ModalIcon}
       >
         <div className="space-y-5">
-          {activePath.level === 'subject' && modal === 'add' && (
+          {activePath.level === 'subject' && modal === 'add' && canPasteSubjectsHere && (
             <div className="p-2.5 rounded-xl bg-purple-500/10 border border-purple-500/25 flex items-center justify-between gap-2">
               <div className="flex items-center gap-2 min-w-0">
                 <ClipboardPaste size={16} className="text-purple-600 dark:text-purple-400 shrink-0" />

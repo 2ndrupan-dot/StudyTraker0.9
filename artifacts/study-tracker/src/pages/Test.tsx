@@ -130,6 +130,7 @@ interface CardFormProps {
   initialTitle?: string;
   initialQuestion?: string;
   initialAnswer?: string;
+  canPaste?: boolean;
   onSave: (title: string, question: string, answer: string) => void;
   onCancel: () => void;
   onInfo: () => void;
@@ -137,7 +138,7 @@ interface CardFormProps {
   saveError: string;
 }
 
-function CardForm({ initialTitle = '', initialQuestion = '', initialAnswer = '', onSave, onCancel, onInfo, t, saveError }: CardFormProps) {
+function CardForm({ initialTitle = '', initialQuestion = '', initialAnswer = '', canPaste = false, onSave, onCancel, onInfo, t, saveError }: CardFormProps) {
   const { lang } = useLang();
   const [title, setTitle] = useState(initialTitle);
   const [question, setQuestion] = useState(initialQuestion);
@@ -195,21 +196,23 @@ function CardForm({ initialTitle = '', initialQuestion = '', initialAnswer = '',
     >
       <div className="bg-card border border-border/70 rounded-2xl p-4 shadow-sm mb-3">
         {/* Paste helper banner */}
-        <div className="p-2.5 rounded-xl bg-purple-500/10 border border-purple-500/25 flex items-center justify-between gap-2 mb-3">
-          <div className="flex items-center gap-2 min-w-0">
-            <ClipboardPaste size={15} className="text-purple-600 dark:text-purple-400 shrink-0" />
-            <span className="text-xs font-semibold text-purple-700 dark:text-purple-300 truncate">
-              {lang === 'bn' ? 'কপি করা কোনো টেস্ট কার্ড পেস্ট করবেন?' : 'Paste a copied test card?'}
-            </span>
+        {canPaste && (
+          <div className="p-2.5 rounded-xl bg-purple-500/10 border border-purple-500/25 flex items-center justify-between gap-2 mb-3">
+            <div className="flex items-center gap-2 min-w-0">
+              <ClipboardPaste size={15} className="text-purple-600 dark:text-purple-400 shrink-0" />
+              <span className="text-xs font-semibold text-purple-700 dark:text-purple-300 truncate">
+                {lang === 'bn' ? 'কপি করা কোনো টেস্ট কার্ড পেস্ট করবেন?' : 'Paste a copied test card?'}
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={handlePasteIntoForm}
+              className="shrink-0 px-3 py-1 rounded-lg bg-purple-600 text-white text-xs font-bold hover:bg-purple-700 transition-colors shadow-sm"
+            >
+              {lang === 'bn' ? 'পেস্ট করুন' : 'Paste'}
+            </button>
           </div>
-          <button
-            type="button"
-            onClick={handlePasteIntoForm}
-            className="shrink-0 px-3 py-1 rounded-lg bg-purple-600 text-white text-xs font-bold hover:bg-purple-700 transition-colors shadow-sm"
-          >
-            {lang === 'bn' ? 'পেস্ট করুন' : 'Paste'}
-          </button>
-        </div>
+        )}
 
         {/* Title */}
         <label className="text-[11px] font-semibold text-muted-foreground mb-1 block">{t('testCardTitle')} *</label>
@@ -259,14 +262,16 @@ function CardForm({ initialTitle = '', initialQuestion = '', initialAnswer = '',
           >
             <Check size={14} /> {t('testCardSave')}
           </button>
-          <button
-            type="button"
-            onClick={handlePasteIntoForm}
-            className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-purple-500/10 text-purple-600 dark:text-purple-400 text-sm font-semibold hover:bg-purple-500/20 transition-colors border border-purple-500/25"
-            title={lang === 'bn' ? 'কপি করা টেস্ট কার্ড পেস্ট করুন' : 'Paste Copied Card'}
-          >
-            <ClipboardPaste size={14} /> {lang === 'bn' ? 'পেস্ট করুন' : 'Paste'}
-          </button>
+          {canPaste && (
+            <button
+              type="button"
+              onClick={handlePasteIntoForm}
+              className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-purple-500/10 text-purple-600 dark:text-purple-400 text-sm font-semibold hover:bg-purple-500/20 transition-colors border border-purple-500/25"
+              title={lang === 'bn' ? 'কপি করা টেস্ট কার্ড পেস্ট করুন' : 'Paste Copied Card'}
+            >
+              <ClipboardPaste size={14} /> {lang === 'bn' ? 'পেস্ট করুন' : 'Paste'}
+            </button>
+          )}
           <button
             onClick={onCancel}
             className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-secondary text-muted-foreground text-sm font-semibold hover:bg-secondary/70 transition-colors"
@@ -291,9 +296,14 @@ export function Test() {
   } = useTest();
   const { activeCourseId, sharedCoursesMeta } = useCourse();
   const { isAdmin } = useAdmin();
-  const isSharedCourse = !!(activeCourseId && sharedCoursesMeta[activeCourseId]);
+  const activeSharedMeta = activeCourseId ? sharedCoursesMeta[activeCourseId] : undefined;
+  const isSharedCourse = !!activeSharedMeta;
   const canViewCourseTests = isAdmin || isSharedCourse;
   const isCourseTestReadOnly = isSharedCourse;
+  const hasAnyCopyTestCardPermission =
+    isAdmin || Object.values(sharedCoursesMeta).some(meta => meta.permissions.copyTestCards === true);
+  const canCopyCourseTestCards = isAdmin || activeSharedMeta?.permissions.copyTestCards === true;
+  const canPasteTestCards = isAdmin || hasAnyCopyTestCardPermission;
   const { t, lang } = useLang();
   const [, navigate] = useLocation();
 
@@ -419,7 +429,13 @@ export function Test() {
     setEditingCardId(null);
   };
 
+  const canCopyCurrentTabCards = activeTab === 'course' ? canCopyCourseTestCards : isAdmin;
+
   const handleCopyCard = (card: TestCard) => {
+    if (!canCopyCurrentTabCards) {
+      toast.error(lang === 'bn' ? 'টেস্ট কার্ড কপি করার অনুমতি নেই' : 'You do not have permission to copy test cards');
+      return;
+    }
     const nextCopiedCard: CopiedTestCard = {
       title: card.title,
       question: card.question,
@@ -651,6 +667,7 @@ export function Test() {
           <AnimatePresence>
             {isAdding && (
               <CardForm
+                canPaste={canPasteTestCards}
                 onSave={handleSaveNew}
                 onCancel={() => { setIsAdding(false); setSaveError(''); }}
                 onInfo={() => setShowInfo(true)}
@@ -813,6 +830,7 @@ export function Test() {
                                 <AnimatePresence mode="wait">
                                   <CardForm
                                     key="edit"
+                                    canPaste={canPasteTestCards}
                                     initialTitle={card.title}
                                     initialQuestion={card.question}
                                     initialAnswer={card.answer}
@@ -831,7 +849,8 @@ export function Test() {
                                   expanded={expandedCardId === card.id}
                                   reorderMode={reorderMode}
                                   dragHandle={handle}
-                                   isShared={activeTab === 'course' && isCourseTestReadOnly}
+                                  isShared={activeTab === 'course' && isCourseTestReadOnly}
+                                  canCopy={canCopyCurrentTabCards}
                                   onToggleExpand={() => {
                                     if (!reorderMode) setExpandedCardId(id => id === card.id ? null : card.id);
                                   }}
@@ -887,6 +906,7 @@ interface TestCardItemProps {
   reorderMode: boolean;
   dragHandle: React.ReactNode;
   isShared?: boolean;
+  canCopy?: boolean;
   onToggleExpand: () => void;
   onEdit: () => void;
   onDelete: () => void;
@@ -897,7 +917,7 @@ interface TestCardItemProps {
 }
 
 function TestCardItem({
-  card, index, expanded, reorderMode, dragHandle, isShared,
+  card, index, expanded, reorderMode, dragHandle, isShared, canCopy = false,
   onToggleExpand, onEdit, onDelete, onCopy, onStartTest, t, lang,
 }: TestCardItemProps) {
   const accent = CARD_ACCENTS[index % CARD_ACCENTS.length];
@@ -924,17 +944,19 @@ function TestCardItem({
             </button>
 
             {/* Copy is available for both course and personal cards. */}
-            {!reorderMode && (
+            {!reorderMode && (canCopy || !isShared) && (
               <div className="flex items-center gap-0.5 shrink-0">
-                <motion.button
-                  whileHover={{ scale: 1.15 }} whileTap={{ scale: 0.9 }}
-                  onClick={onCopy}
-                  title={t('testCardCopy')}
-                  aria-label={t('testCardCopy')}
-                  className="p-1.5 rounded-xl hover:bg-white/70 dark:hover:bg-white/10 text-muted-foreground hover:text-primary transition-colors"
-                >
-                  <Copy size={13} />
-                </motion.button>
+                {canCopy && (
+                  <motion.button
+                    whileHover={{ scale: 1.15 }} whileTap={{ scale: 0.9 }}
+                    onClick={onCopy}
+                    title={t('testCardCopy')}
+                    aria-label={t('testCardCopy')}
+                    className="p-1.5 rounded-xl hover:bg-white/70 dark:hover:bg-white/10 text-muted-foreground hover:text-primary transition-colors"
+                  >
+                    <Copy size={13} />
+                  </motion.button>
+                )}
                 {!isShared && (
                   <>
                 <motion.button

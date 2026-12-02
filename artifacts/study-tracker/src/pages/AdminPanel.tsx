@@ -76,6 +76,8 @@ const DEFAULT_PERMISSIONS: SharePermissions = {
   addItems: false,
   takeScreenshot: false,
   selectCopyText: false,
+  copySubjects: false,
+  copyTestCards: false,
 };
 
 // ─── Note Picker (drill-down through subjects hierarchy) ──────────────────────
@@ -527,6 +529,8 @@ function PermissionsEditor({
   const allItems: { key: keyof SharePermissions; label: string; color: string; divider?: boolean }[] = [
     { key: 'downloadNotes', label: lang === 'bn' ? 'নোট ডাউনলোড করতে পারবে'  : 'Can download notes',       color: 'text-green-600' },
     { key: 'copyNotes',     label: lang === 'bn' ? 'নোট কপি করতে পারবে'       : 'Can copy notes',           color: 'text-purple-600', divider: true },
+    { key: 'copySubjects',  label: lang === 'bn' ? 'সাবজেক্ট কপি-পেস্ট করতে পারবে' : 'Can copy & paste subjects', color: 'text-sky-600' },
+    { key: 'copyTestCards', label: lang === 'bn' ? 'টেস্ট কার্ড কপি-পেস্ট করতে পারবে' : 'Can copy & paste test cards', color: 'text-amber-600' },
     { key: 'renameCourse',  label: lang === 'bn' ? 'কোর্সের নাম পরিবর্তন করতে পারবে' : 'Can rename course', color: 'text-orange-600', divider: true },
     { key: 'takeScreenshot', label: lang === 'bn' ? 'স্ক্রিনশট / স্ক্রিন রেকর্ড নিতে পারবে' : 'Can take screenshots',      color: 'text-rose-600' },
     { key: 'selectCopyText', label: lang === 'bn' ? 'টেক্সট সিলেক্ট করে কপি করতে পারবে'    : 'Can select & copy text',    color: 'text-cyan-600' },
@@ -1311,7 +1315,7 @@ export function AdminPanel() {
             noteBreadcrumb: shareForm.type === 'note' ? noteBatch?.[0]?.breadcrumb : undefined,
             notes: noteBatch,
             messageText: shareForm.type === 'message' ? shareForm.messageText.trim() : undefined,
-            permissions: (shareForm.type === 'message' || shareForm.type === 'testcard') ? { editNotes: false, deleteNotes: false, downloadNotes: false, copyNotes: false, renameCourse: false, addItems: false, takeScreenshot: false, selectCopyText: false } : shareForm.permissions,
+            permissions: (shareForm.type === 'message' || shareForm.type === 'testcard') ? { editNotes: false, deleteNotes: false, downloadNotes: false, copyNotes: false, renameCourse: false, addItems: false, takeScreenshot: false, selectCopyText: false, copySubjects: false, copyTestCards: false } : shareForm.permissions,
             durationValue: shareForm.durationValue,
             durationUnit: shareForm.durationUnit,
             sharedSubjectIds: shareForm.type === 'course' && courseSubjects.length > 0 ? selectedSubjectIds : undefined,
@@ -1500,6 +1504,8 @@ export function AdminPanel() {
           const keys = new Set<keyof SharePermissions>();
           if (p.downloadNotes)   keys.add('downloadNotes');
           if (p.copyNotes)       keys.add('copyNotes');
+          if (p.copySubjects)    keys.add('copySubjects');
+          if (p.copyTestCards)   keys.add('copyTestCards');
           if (p.renameCourse)    keys.add('renameCourse');
           if (p.takeScreenshot)  keys.add('takeScreenshot');
           if (p.selectCopyText)  keys.add('selectCopyText');

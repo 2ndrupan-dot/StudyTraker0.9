@@ -35,6 +35,9 @@ export interface SharePermissions {
   // Device-level content protection while viewing this shared course.
   takeScreenshot: boolean;  // can the user take screenshots / screen-record?
   selectCopyText: boolean;  // can the user select & copy text on the page?
+  // Structural & test-card copy/paste permissions for normal users.
+  copySubjects?: boolean;   // can the user copy/paste subjects from this shared course?
+  copyTestCards?: boolean;  // can the user copy/paste test cards from this shared course?
 }
 
 // ── Admin Role Permissions ────────────────────────────────────────────────────

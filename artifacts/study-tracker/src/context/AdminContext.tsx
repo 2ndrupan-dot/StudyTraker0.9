@@ -10,6 +10,7 @@ import {
 import { db } from '@/lib/firebase';
 import { useAuth } from './AuthContext';
 import { collectAllIds, filterSubjectsByIds, filterNotesMapByIds } from '@/lib/courseShare';
+import { readSyncPayloadNotes, writeCourseNotesSnapshot } from '@/lib/noteChunks';
 
 // Super admins from env var (cannot be removed)
 const SUPER_ADMIN_EMAILS: string[] = (import.meta.env.VITE_ADMIN_EMAILS || '2ndrupan@gmail.com,rupan7816@gmail.com,pinakroy010@gmail.com')
@@ -666,7 +667,9 @@ export function AdminProvider({ children }: { children: ReactNode }) {
                 getDoc(doc(syncPayloadsCol, 'notes')),
                 getDoc(doc(syncPayloadsCol, 'testDecks')),
               ]);
-              if (notesSnap.exists()) syncNotesJson = (notesSnap.data().notesJson as string) || syncNotesJson;
+              if (notesSnap.exists()) {
+                syncNotesJson = (await readSyncPayloadNotes(syncPayloadsCol, notesSnap)) || syncNotesJson;
+              }
               if (testDecksSnap.exists()) syncTestDecksJson = (testDecksSnap.data().testDecksJson as string) || syncTestDecksJson;
             } catch { /* network error — fall back to legacy inline data */ }
 
@@ -705,10 +708,12 @@ export function AdminProvider({ children }: { children: ReactNode }) {
             if (syncNotesJson) {
               try {
                 const notesData = JSON.parse(syncNotesJson) as { overallNote: string; notes: Record<string, string> };
-                await setDocQuietly(
+                await writeCourseNotesSnapshot(
                   doc(db, 'users', uid, 'courseNotes', shareId),
-                  { savedAt: Date.now(), overallNote: notesData.overallNote || '', notes: notesData.notes || {}, chunked: false },
-                  { merge: false },
+                  { overallNote: notesData.overallNote || '', notes: notesData.notes || {} },
+                  Date.now(),
+                  true,
+                  true,
                 );
                 // Keep the note map so the CustomEvent below can merge it into the
                 // subjects tree before applying — the studyData snapshot alone is

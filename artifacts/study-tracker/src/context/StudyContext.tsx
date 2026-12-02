@@ -13,209 +13,17 @@ import {
 import { db } from '@/lib/firebase';
 import { collectAllIds, filterSubjectsByIds, filterNotesMapByIds } from '@/lib/courseShare';
 import { readLocalCourseSnapshot, writeLocalCourseSnapshot } from '@/lib/localStudyCache';
-
-// Firestore document size limit — documents above this are split across a
-// "chunks" subcollection instead of relying on Firebase Storage (which
-// requires the paid Blaze plan; this app targets the free Spark plan).
-// Set to 350 KB safe limit (well below Firestore's 1 MB entity limit to account
-// for indexing, map key metadata, and protobuf wire overhead).
-const FIRESTORE_NOTE_LIMIT = 180_000; // 180 KB safe threshold per single Firestore document
-
-/** Real UTF-8 byte length, reused below for bin-packing chunk sizes. */
-// (byteSize is defined further below; declared here only in comments to avoid
-// forward-reference confusion — see the real definition near the other helpers.)
-
-/** Delete every document in a "chunks" subcollection. Used both to clean up
- *  stale chunks when data shrinks back under the size limit, and as the first
- *  step before writing a fresh set of chunks (indices may not line up 1:1
- *  between saves as content grows/shrinks). */
-async function clearChunks(colRef: CollectionReference, keepGeneration?: string): Promise<void> {
-  const snap = await getDocs(colRef);
-  if (snap.empty) return;
-  const obsolete = snap.docs.filter(d => !keepGeneration || d.data().generation !== keepGeneration);
-  for (let start = 0; start < obsolete.length; start += 400) {
-    const batch = writeBatch(db);
-    obsolete.slice(start, start + 400).forEach(d => batch.delete(d.ref));
-    await batch.commit();
-  }
-}
-
-/** Split a string value that alone exceeds `limit` bytes into ordered parts.
- *  Encodes each part's key as `${key}\u0001${index}\u0001${total}` so the
- *  reader can group and reassemble them in order. Values under the limit are
- *  returned as a single untouched [key, value] pair. */
-function splitLargeValue(key: string, value: string, limit: number): Array<[string, string]> {
-  if (byteSize(value) <= limit) return [[key, value]];
-  const parts: string[] = [];
-  let start = 0;
-  while (start < value.length) {
-    let end = Math.min(value.length, start + limit);
-    while (end > start && byteSize(value.slice(start, end)) > limit) {
-      end = start + Math.max(1, Math.floor((end - start) / 2));
-    }
-    parts.push(value.slice(start, end));
-    start = end;
-  }
-  return parts.map((p, i) => [`${key}\u0001${i}\u0001${parts.length}`, p]);
-}
-
-/** Greedily bin-pack [key, value] string entries into chunk objects that each
- *  stay under `limit` bytes when JSON-serialised. */
-function packEntries(entries: Array<[string, string]>, limit: number): Array<Record<string, string>> {
-  const chunks: Array<Record<string, string>> = [];
-  let current: Record<string, string> = {};
-  let currentSize = 2; // "{}"
-  for (const [k, v] of entries) {
-    const entrySize = byteSize(JSON.stringify(k)) + byteSize(JSON.stringify(v)) + 1;
-    if (Object.keys(current).length > 0 && currentSize + entrySize > limit) {
-      chunks.push(current);
-      current = {};
-      currentSize = 2;
-    }
-    current[k] = v;
-    currentSize += entrySize;
-  }
-  if (Object.keys(current).length > 0) chunks.push(current);
-  return chunks;
-}
-
-/** Reverse of splitLargeValue + packEntries: merges all chunk entries back
- *  into a single flat map, rejoining any split values in order. */
-function reassembleEntries(entries: Array<[string, string]>): Record<string, string> {
-  const groups = new Map<string, Array<{ index: number; value: string }>>();
-  const direct: Record<string, string> = {};
-  for (const [k, v] of entries) {
-    const parts = k.split('\u0001');
-    if (parts.length === 3) {
-      const base = parts[0];
-      if (!groups.has(base)) groups.set(base, []);
-      groups.get(base)!.push({ index: Number(parts[1]), value: v });
-    } else {
-      direct[k] = v;
-    }
-  }
-  groups.forEach((parts, base) => {
-    parts.sort((a, b) => a.index - b.index);
-    direct[base] = parts.map(p => p.value).join('');
-  });
-  return direct;
-}
-
-/** Write a set of pre-packed chunk objects to `colRef`, replacing whatever was
- *  there before (so a shrinking chunk count never leaves stale trailing docs).
- *
- *  Entries are stored as an ARRAY of {k, v} pairs rather than a map keyed by
- *  the raw entry key. Firestore rejects any field name (at any nesting level,
- *  including map keys) matching `__.*__` as reserved — and some note keys
- *  (e.g. an "overall notes" entry keyed literally "__overall__") collide with
- *  that pattern. Arrays have no such restriction since entries aren't field
- *  names, so this sidesteps the problem entirely regardless of what the key
- *  looks like. */
-async function writeChunks(colRef: CollectionReference, chunks: Array<Record<string, string>>): Promise<string> {
-  const generation = doc(colRef).id;
-  for (let start = 0; start < chunks.length; start += 2) {
-    await Promise.all(
-      chunks.slice(start, start + 2).map((data, offset) => {
-        const index = start + offset;
-        const pairs = Object.entries(data).map(([k, v]) => ({ k, v }));
-        return setDoc(doc(colRef, `${generation}_${index}`), { generation, data: pairs });
-      }),
-    );
-  }
-  return generation;
-}
-
-/** Read a selected generation, or legacy numeric chunk docs, and flatten entries. */
-async function readChunkEntries(
-  colRef: CollectionReference,
-  generation?: string,
-  chunkCount?: number,
-): Promise<Array<[string, string]>> {
-  const snap = generation
-    ? await getDocs(query(colRef, where('generation', '==', generation)))
-    : await getDocs(colRef);
-  const sorted = snap.docs.slice().sort((a, b) => {
-    const index = (id: string) => Number(id.slice(id.lastIndexOf('_') + 1));
-    return generation ? index(a.id) - index(b.id) : Number(a.id) - Number(b.id);
-  });
-  const entries: Array<[string, string]> = [];
-  for (const d of sorted) {
-    const raw = d.data().data;
-    if (Array.isArray(raw)) {
-      // New array-based format: [{k, v}, ...].
-      for (const pair of raw as Array<{ k: string; v: string }>) entries.push([pair.k, pair.v]);
-    } else if (raw && typeof raw === 'object') {
-      // Legacy map-based format from before this fix — still readable so
-      // previously saved chunks don't break.
-      entries.push(...Object.entries(raw as Record<string, string>));
-    }
-  }
-  if (generation && chunkCount && sorted.length !== chunkCount) {
-    throw new Error(`Incomplete note backup: expected ${chunkCount} chunks, received ${sorted.length}`);
-  }
-  return entries;
-}
-
-/** Read the complete companion note document, including chunked note maps. */
-async function readCourseNotes(
-  notesDocRef: DocumentReference,
-): Promise<{ exists: boolean; overallNote: string; notes: Record<string, string>; chunked?: boolean }> {
-  const snap = await getDoc(notesDocRef);
-  if (!snap.exists()) return { exists: false, overallNote: '', notes: {}, chunked: false };
-  const data = snap.data() as {
-    overallNote?: string;
-    notes?: Record<string, string>;
-    chunked?: boolean;
-    chunkGeneration?: string;
-    chunkCount?: number;
-  };
-  if (!data.chunked) {
-    return {
-      exists: true,
-      overallNote: data.overallNote || '',
-      notes: data.notes || {},
-      chunked: false,
-    };
-  }
-  const entries = await readChunkEntries(collection(notesDocRef, 'chunks'), data.chunkGeneration, data.chunkCount);
-  const merged = reassembleEntries(entries);
-  const overallNote = merged['__overall__'] || '';
-  delete merged['__overall__'];
-  return { exists: true, overallNote, notes: merged, chunked: true };
-}
-
-/** Publish a complete note snapshot by staging chunks first and switching the
- *  parent pointer only after every chunk is present. */
-async function writeCourseNotesSnapshot(
-  notesDocRef: DocumentReference,
-  notesData: { overallNote: string; notes: Record<string, string> },
-  savedAt: number,
-  wasChunked = false,
-): Promise<void> {
-  const chunksRef = collection(notesDocRef, 'chunks');
-  const dataSize = byteSize(JSON.stringify(notesData));
-  let payload: Record<string, unknown>;
-  if (dataSize > FIRESTORE_NOTE_LIMIT) {
-    const entries: Array<[string, string]> = [];
-    if (notesData.overallNote) entries.push(['__overall__', notesData.overallNote]);
-    for (const [key, value] of Object.entries(notesData.notes)) {
-      if (value) entries.push([key, value]);
-    }
-    const split = entries.flatMap(([key, value]) => splitLargeValue(key, value, FIRESTORE_NOTE_LIMIT));
-    const chunks = packEntries(split, FIRESTORE_NOTE_LIMIT);
-    const chunkGeneration = await writeChunks(chunksRef, chunks);
-    payload = { savedAt, overallNote: '', notes: {}, chunked: true, chunkCount: chunks.length, chunkGeneration };
-  } else {
-    payload = JSON.parse(JSON.stringify({ savedAt, ...notesData, chunked: false }));
-  }
-
-  await setDoc(notesDocRef, payload, { merge: false });
-  if (wasChunked || payload.chunked) {
-    clearChunks(chunksRef, typeof payload.chunkGeneration === 'string' ? payload.chunkGeneration : undefined).catch(err =>
-      console.warn('[StudyContext] clearChunks background cleanup error:', err)
-    );
-  }
-}
+import {
+  FIRESTORE_NOTE_LIMIT,
+  byteSize,
+  clearChunks,
+  readChunkEntries,
+  readCourseNotes,
+  readCourseNotesFromSnap,
+  reassembleEntries,
+  writeCourseNotesSnapshot,
+  writeSyncPayloadNotes,
+} from '@/lib/noteChunks';
 
 /** Bin-pack a NoteElement array into chunk arrays that each stay under `limit`
  *  bytes when JSON-serialised (elements themselves are not split further). */
@@ -240,9 +48,9 @@ function packElements(elements: NoteElement[], limit: number): NoteElement[][] {
 /** Stage a new element-chunk generation without touching the currently active one. */
 async function writeElementChunks(colRef: CollectionReference, chunks: NoteElement[][]): Promise<string> {
   const generation = doc(colRef).id;
-  for (let start = 0; start < chunks.length; start += 2) {
+  for (let start = 0; start < chunks.length; start += 6) {
     await Promise.all(
-      chunks.slice(start, start + 2).map((elements, offset) => {
+      chunks.slice(start, start + 6).map((elements, offset) => {
         const index = start + offset;
         return setDoc(doc(colRef, `${generation}_${index}`), { generation, elements });
       }),
@@ -357,12 +165,7 @@ function applyCompletionMap(nodes: unknown[], map: Map<string, boolean>): unknow
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2);
 export const newId = uid;
 
-/** Real UTF-8 byte length of a string. Firestore's document size limit is
- *  measured in bytes, but Bengali (and other non-Latin) text is 3 bytes per
- *  character in UTF-8 while only 1 UTF-16 code unit in JS string `.length` —
- *  using `.length` as a proxy for byte size silently undercounts by up to 3x
- *  and lets oversized documents slip past the Storage-offload check. */
-const byteSize = (s: string): number => new TextEncoder().encode(s).length;
+// byteSize is imported from '@/lib/noteChunks'
 
 // ─── Note-separation helpers ──────────────────────────────────────────────────
 // Rich-text note content can be very large (the HTML generated by Tiptap wraps
@@ -1983,6 +1786,7 @@ export function StudyProvider({ children }: { children: ReactNode }) {
   // diagnostic warning below still fires just once per session instead of on
   // every keystroke.
   const notesGuardArmedRef = useRef(true);
+  const lastSyncedNotesSavedAtRef = useRef<{ courseId: string; savedAt: number; chunked: boolean } | null>(null);
 
   // Diagnostic-only counterpart to notesGuardArmedRef, for an empty subjects
   // array. Never blocks the write (see notesGuardArmedRef comment for why a
@@ -2081,33 +1885,56 @@ export function StudyProvider({ children }: { children: ReactNode }) {
       if (notesChanged) {
         let remoteWasChunked = false;
         try {
-          const remoteNotes = await readCourseNotes(notesDocRef);
-          remoteWasChunked = !!remoteNotes.chunked;
-          if (remoteNotes.exists) {
-            const baseline = loadedNotesRef.current;
-            const mergedNotes: Record<string, string> = { ...remoteNotes.notes };
-            const allKeys = new Set([
-              ...Object.keys(remoteNotes.notes),
-              ...Object.keys(baseline),
-              ...Object.keys(notes),
-            ]);
-            for (const key of allKeys) {
-              const before = baseline[key];
-              const current = notes[key];
-              // Equal means this device did not touch the note.  Preserve the
-              // newest remote value (or its existence) in that case.
-              if (current === before) continue;
-              if (current) mergedNotes[key] = current;
-              else delete mergedNotes[key]; // explicit local clear/delete
-            }
-            notesToSave = mergedNotes;
-            overallNoteToSaveMerged =
-              overallNoteToSave === loadedOverallNoteRef.current
-                ? remoteNotes.overallNote
-                : overallNoteToSave;
-          } else {
+          const notesSnap = await getDoc(notesDocRef);
+          const snapData = notesSnap.exists() ? (notesSnap.data() as { savedAt?: number; chunked?: boolean }) : null;
+          const matchesLastSynced =
+            snapData &&
+            typeof snapData.savedAt === 'number' &&
+            lastSyncedNotesSavedAtRef.current?.courseId === currentCourseId &&
+            lastSyncedNotesSavedAtRef.current?.savedAt === snapData.savedAt;
+
+          if (matchesLastSynced) {
+            // No other device changed courseNotes since our last read/write —
+            // skip downloading all chunks and use our local state directly.
+            remoteWasChunked = !!snapData.chunked;
             notesToSave = notes;
             overallNoteToSaveMerged = overallNoteToSave;
+          } else {
+            const remoteNotes = await readCourseNotesFromSnap(notesDocRef, notesSnap);
+            remoteWasChunked = !!remoteNotes.chunked;
+            if (typeof remoteNotes.savedAt === 'number') {
+              lastSyncedNotesSavedAtRef.current = {
+                courseId: currentCourseId,
+                savedAt: remoteNotes.savedAt,
+                chunked: remoteWasChunked,
+              };
+            }
+            if (remoteNotes.exists) {
+              const baseline = loadedNotesRef.current;
+              const mergedNotes: Record<string, string> = { ...remoteNotes.notes };
+              const allKeys = new Set([
+                ...Object.keys(remoteNotes.notes),
+                ...Object.keys(baseline),
+                ...Object.keys(notes),
+              ]);
+              for (const key of allKeys) {
+                const before = baseline[key];
+                const current = notes[key];
+                // Equal means this device did not touch the note.  Preserve the
+                // newest remote value (or its existence) in that case.
+                if (current === before) continue;
+                if (current) mergedNotes[key] = current;
+                else delete mergedNotes[key]; // explicit local clear/delete
+              }
+              notesToSave = mergedNotes;
+              overallNoteToSaveMerged =
+                overallNoteToSave === loadedOverallNoteRef.current
+                  ? remoteNotes.overallNote
+                  : overallNoteToSave;
+            } else {
+              notesToSave = notes;
+              overallNoteToSaveMerged = overallNoteToSave;
+            }
           }
         } catch (err) {
           console.warn('[StudyContext] Could not merge remote notes before save:', err);
@@ -2131,6 +1958,11 @@ export function StudyProvider({ children }: { children: ReactNode }) {
         // Write courseNotes first so other devices (e.g. APK) never observe studyData updates
         // before the accompanying courseNotes chunks are committed in Firestore.
         await writeCourseNotesSnapshot(notesDocRef, notesData, savedAt, remoteWasChunked);
+        lastSyncedNotesSavedAtRef.current = {
+          courseId: currentCourseId,
+          savedAt,
+          chunked: remoteWasChunked || byteSize(JSON.stringify(notesData)) > FIRESTORE_NOTE_LIMIT,
+        };
         await setDoc(docRef, mainPayload, { merge: false });
       } else {
         // Fast path: Only write studyData! No companion read/write needed!
@@ -2238,10 +2070,7 @@ export function StudyProvider({ children }: { children: ReactNode }) {
             };
             const syncPayloadsCol = collection(db, 'shareRequests', shareDoc.id, 'syncPayloads');
             await Promise.all([
-              setDocQuietly(doc(syncPayloadsCol, 'notes'), {
-                notesJson: JSON.stringify(syncNotesDataPayload),
-                syncedAt,
-              }),
+              writeSyncPayloadNotes(syncPayloadsCol, syncNotesDataPayload, syncedAt),
               setDocQuietly(doc(syncPayloadsCol, 'testDecks'), {
                 testDecksJson: JSON.stringify(testDecksMap),
                 syncedAt,

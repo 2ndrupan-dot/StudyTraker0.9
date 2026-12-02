@@ -236,6 +236,13 @@ export function failSave(id: string, error: unknown) {
   const pendingWrite = pendingWrites.get(id);
   if (!pendingWrite) return;
   pendingWrites.delete(id);
+  if (!pendingWrite.showProgress) {
+    // Quiet writes (e.g. background LiveSync relays) must not surface as
+    // user-facing "Failed: Cloud save" errors when primary course save succeeded.
+    cleanupRetryAction(pendingWrite.resourceKey);
+    publish();
+    return;
+  }
   const { label, retry } = pendingWrite;
   const message = getErrorMessage(error);
   const existingIndex = failureRecords.findIndex(failure =>

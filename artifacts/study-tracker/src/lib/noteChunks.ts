@@ -9,13 +9,25 @@ import {
   type DocumentReference,
 } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
-import { setDoc, setDocQuietly, writeBatchQuietly } from '@/lib/saveStatus';
+import {
+  deleteDoc,
+  deleteDocQuietly,
+  setDoc,
+  setDocQuietly,
+  writeBatchQuietly,
+} from '@/lib/saveStatus';
 
 // Keep every single Firestore document well under the 1 MB entity limit
 // (leaving room for protobuf wire overhead and array/map metadata).
 export const FIRESTORE_NOTE_LIMIT = 180_000;
 
 export const byteSize = (s: string): number => new TextEncoder().encode(s).length;
+
+/** Convert a note key (e.g. "pt:123", "__overall__") into a safe Firestore doc ID. */
+export function noteKeyToDocId(key: string): string {
+  if (key === '__overall__') return 'overall_note';
+  return encodeURIComponent(key);
+}
 
 /** Delete obsolete chunk documents from a subcollection. */
 export async function clearChunks(colRef: CollectionReference, keepGeneration?: string): Promise<void> {
@@ -135,26 +147,97 @@ export async function readChunkEntries(
   return entries;
 }
 
-/** Read a courseNotes document from an already-fetched DocumentSnapshot. */
+export interface ReadCourseNotesResult {
+  exists: boolean;
+  overallNote: string;
+  notes: Record<string, string>;
+  chunked?: boolean;
+  storageMode?: 'items' | 'legacy';
+  savedAt?: number;
+}
+
+/** Read a courseNotes document from an already-fetched DocumentSnapshot.
+ *  Supports both the new per-note `storageMode: 'items'` layout and legacy
+ *  single-doc / chunked layouts. */
 export async function readCourseNotesFromSnap(
   notesDocRef: DocumentReference,
   snap: Awaited<ReturnType<typeof getDoc>>,
-): Promise<{ exists: boolean; overallNote: string; notes: Record<string, string>; chunked?: boolean; savedAt?: number }> {
-  if (!snap.exists()) return { exists: false, overallNote: '', notes: {}, chunked: false };
+): Promise<ReadCourseNotesResult> {
+  if (!snap.exists()) {
+    return { exists: false, overallNote: '', notes: {}, chunked: false, storageMode: 'legacy' };
+  }
   const data = snap.data() as {
     overallNote?: string;
     notes?: Record<string, string>;
     chunked?: boolean;
     chunkGeneration?: string;
     chunkCount?: number;
+    storageMode?: string;
     savedAt?: number;
   };
+
+  if (data.storageMode === 'items') {
+    const itemsSnap = await getDocs(collection(notesDocRef, 'items'));
+    let overallNote = '';
+    const notes: Record<string, string> = {};
+    const chunkedItems: Array<{ ref: DocumentReference; key: string; chunkGeneration?: string; chunkCount?: number }> = [];
+
+    for (const itemDoc of itemsSnap.docs) {
+      const itemData = itemDoc.data() as {
+        key?: string;
+        value?: string;
+        chunked?: boolean;
+        chunkGeneration?: string;
+        chunkCount?: number;
+      };
+      const key = itemData.key;
+      if (!key) continue;
+      if (!itemData.chunked) {
+        if (key === '__overall__') overallNote = itemData.value || '';
+        else if (itemData.value) notes[key] = itemData.value;
+      } else {
+        chunkedItems.push({
+          ref: itemDoc.ref,
+          key,
+          chunkGeneration: itemData.chunkGeneration,
+          chunkCount: itemData.chunkCount,
+        });
+      }
+    }
+
+    if (chunkedItems.length > 0) {
+      await Promise.all(
+        chunkedItems.map(async item => {
+          const entries = await readChunkEntries(
+            collection(item.ref, 'chunks'),
+            item.chunkGeneration,
+            item.chunkCount,
+          );
+          const merged = reassembleEntries(entries);
+          const val = merged[item.key] || '';
+          if (item.key === '__overall__') overallNote = val;
+          else if (val) notes[item.key] = val;
+        }),
+      );
+    }
+
+    return {
+      exists: true,
+      overallNote,
+      notes,
+      chunked: false,
+      storageMode: 'items',
+      savedAt: data.savedAt,
+    };
+  }
+
   if (!data.chunked) {
     return {
       exists: true,
       overallNote: data.overallNote || '',
       notes: data.notes || {},
       chunked: false,
+      storageMode: 'legacy',
       savedAt: data.savedAt,
     };
   }
@@ -162,15 +245,120 @@ export async function readCourseNotesFromSnap(
   const merged = reassembleEntries(entries);
   const overallNote = merged['__overall__'] || '';
   delete merged['__overall__'];
-  return { exists: true, overallNote, notes: merged, chunked: true, savedAt: data.savedAt };
+  return {
+    exists: true,
+    overallNote,
+    notes: merged,
+    chunked: true,
+    storageMode: 'legacy',
+    savedAt: data.savedAt,
+  };
 }
 
-/** Read the complete companion note document, including chunked note maps. */
+/** Read the complete companion note document, including per-note items and legacy chunks. */
 export async function readCourseNotes(
   notesDocRef: DocumentReference,
-): Promise<{ exists: boolean; overallNote: string; notes: Record<string, string>; chunked?: boolean; savedAt?: number }> {
+): Promise<ReadCourseNotesResult> {
   const snap = await getDoc(notesDocRef);
   return readCourseNotesFromSnap(notesDocRef, snap);
+}
+
+/** Write or update a single note item under `courseNotes/{courseId}/items/{docId}`.
+ *  Only chunks if this individual note exceeds FIRESTORE_NOTE_LIMIT. */
+async function writeSingleNoteItem(
+  itemsRef: CollectionReference,
+  key: string,
+  value: string,
+  updatedAt: number,
+  quiet = false,
+): Promise<void> {
+  const itemRef = doc(itemsRef, noteKeyToDocId(key));
+  const writer = quiet ? setDocQuietly : setDoc;
+  const serializedSize = byteSize(JSON.stringify({ key, value }));
+  if (serializedSize <= FIRESTORE_NOTE_LIMIT) {
+    await writer(itemRef, { key, value, chunked: false, updatedAt }, { merge: false });
+    return;
+  }
+  const parts = splitLargeValue(key, value, FIRESTORE_NOTE_LIMIT);
+  const chunks = packEntries(parts, FIRESTORE_NOTE_LIMIT);
+  const itemChunksRef = collection(itemRef, 'chunks');
+  const chunkGeneration = await writeChunks(itemChunksRef, chunks, { quiet });
+  await writer(
+    itemRef,
+    { key, value: '', chunked: true, chunkCount: chunks.length, chunkGeneration, updatedAt },
+    { merge: false },
+  );
+  clearChunks(itemChunksRef, chunkGeneration).catch(() => {});
+}
+
+/** Delete a single note item from `courseNotes/{courseId}/items/{docId}`. */
+async function deleteSingleNoteItem(
+  itemsRef: CollectionReference,
+  key: string,
+  quiet = false,
+): Promise<void> {
+  const itemRef = doc(itemsRef, noteKeyToDocId(key));
+  const deleter = quiet ? deleteDocQuietly : deleteDoc;
+  await deleter(itemRef).catch(() => {});
+  clearChunks(collection(itemRef, 'chunks')).catch(() => {});
+}
+
+/** Incrementally upsert only changed notes and delete only removed notes. */
+export async function writeCourseNotesIncremental(
+  notesDocRef: DocumentReference,
+  params: {
+    upserts: Array<[string, string]>;
+    deletes: string[];
+    savedAt: number;
+    quiet?: boolean;
+  },
+): Promise<void> {
+  const { upserts, deletes, savedAt, quiet = false } = params;
+  const itemsRef = collection(notesDocRef, 'items');
+  const writer = quiet ? setDocQuietly : setDoc;
+
+  for (let start = 0; start < upserts.length; start += 8) {
+    await Promise.all(
+      upserts.slice(start, start + 8).map(([key, value]) =>
+        writeSingleNoteItem(itemsRef, key, value, savedAt, quiet),
+      ),
+    );
+  }
+
+  for (let start = 0; start < deletes.length; start += 8) {
+    await Promise.all(
+      deletes.slice(start, start + 8).map(key =>
+        deleteSingleNoteItem(itemsRef, key, quiet),
+      ),
+    );
+  }
+
+  await writer(
+    notesDocRef,
+    { savedAt, storageMode: 'items', overallNote: '', notes: {}, chunked: false },
+    { merge: false },
+  );
+}
+
+/** Migrate or publish a full courseNotes snapshot into `storageMode: 'items'`. */
+export async function writeCourseNotesSnapshot(
+  notesDocRef: DocumentReference,
+  notesData: { overallNote: string; notes: Record<string, string> },
+  savedAt: number,
+  wasChunked = false,
+  quiet = false,
+): Promise<void> {
+  const upserts: Array<[string, string]> = [];
+  if (notesData.overallNote) upserts.push(['__overall__', notesData.overallNote]);
+  for (const [key, value] of Object.entries(notesData.notes)) {
+    if (value) upserts.push([key, value]);
+  }
+  await writeCourseNotesIncremental(notesDocRef, { upserts, deletes: [], savedAt, quiet });
+  if (wasChunked) {
+    clearChunks(collection(notesDocRef, 'chunks')).catch(err =>
+      console.warn('[StudyContext] clearChunks background cleanup error:', err),
+    );
+  }
 }
 
 /** Pack note map + overallNote into <= FIRESTORE_NOTE_LIMIT chunks. */
@@ -182,35 +370,6 @@ export function buildNoteChunks(notesData: { overallNote: string; notes: Record<
   }
   const split = entries.flatMap(([key, value]) => splitLargeValue(key, value, FIRESTORE_NOTE_LIMIT));
   return packEntries(split, FIRESTORE_NOTE_LIMIT);
-}
-
-/** Publish a complete courseNotes snapshot by staging chunks first and switching
- *  the parent pointer only after every chunk is present. */
-export async function writeCourseNotesSnapshot(
-  notesDocRef: DocumentReference,
-  notesData: { overallNote: string; notes: Record<string, string> },
-  savedAt: number,
-  wasChunked = false,
-  quiet = false,
-): Promise<void> {
-  const chunksRef = collection(notesDocRef, 'chunks');
-  const dataSize = byteSize(JSON.stringify(notesData));
-  const writer = quiet ? setDocQuietly : setDoc;
-  let payload: Record<string, unknown>;
-  if (dataSize > FIRESTORE_NOTE_LIMIT) {
-    const chunks = buildNoteChunks(notesData);
-    const chunkGeneration = await writeChunks(chunksRef, chunks, { quiet });
-    payload = { savedAt, overallNote: '', notes: {}, chunked: true, chunkCount: chunks.length, chunkGeneration };
-  } else {
-    payload = JSON.parse(JSON.stringify({ savedAt, ...notesData, chunked: false }));
-  }
-
-  await writer(notesDocRef, payload, { merge: false });
-  if (wasChunked || payload.chunked) {
-    clearChunks(chunksRef, typeof payload.chunkGeneration === 'string' ? payload.chunkGeneration : undefined).catch(err =>
-      console.warn('[StudyContext] clearChunks background cleanup error:', err),
-    );
-  }
 }
 
 /** Write LiveSync notes payload to shareRequests/{shareId}/syncPayloads,

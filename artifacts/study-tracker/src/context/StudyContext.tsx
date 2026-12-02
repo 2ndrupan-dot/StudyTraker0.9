@@ -21,6 +21,7 @@ import {
   readCourseNotes,
   readCourseNotesFromSnap,
   reassembleEntries,
+  writeCourseNotesIncremental,
   writeCourseNotesSnapshot,
   writeSyncPayloadNotes,
 } from '@/lib/noteChunks';
@@ -1884,9 +1885,17 @@ export function StudyProvider({ children }: { children: ReactNode }) {
 
       if (notesChanged) {
         let remoteWasChunked = false;
+        let remoteStorageMode: 'items' | 'legacy' = 'legacy';
+        let baseNotesForDiff: Record<string, string> = loadedNotesRef.current;
+        let baseOverallForDiff: string = loadedOverallNoteRef.current;
         try {
           const notesSnap = await getDoc(notesDocRef);
-          const snapData = notesSnap.exists() ? (notesSnap.data() as { savedAt?: number; chunked?: boolean }) : null;
+          const snapData = notesSnap.exists()
+            ? (notesSnap.data() as { savedAt?: number; chunked?: boolean; storageMode?: string })
+            : null;
+          if (snapData?.storageMode === 'items') {
+            remoteStorageMode = 'items';
+          }
           const matchesLastSynced =
             snapData &&
             typeof snapData.savedAt === 'number' &&
@@ -1895,13 +1904,16 @@ export function StudyProvider({ children }: { children: ReactNode }) {
 
           if (matchesLastSynced) {
             // No other device changed courseNotes since our last read/write —
-            // skip downloading all chunks and use our local state directly.
+            // skip downloading all notes and diff directly against our local baseline.
             remoteWasChunked = !!snapData.chunked;
             notesToSave = notes;
             overallNoteToSaveMerged = overallNoteToSave;
           } else {
             const remoteNotes = await readCourseNotesFromSnap(notesDocRef, notesSnap);
             remoteWasChunked = !!remoteNotes.chunked;
+            if (remoteNotes.storageMode === 'items') {
+              remoteStorageMode = 'items';
+            }
             if (typeof remoteNotes.savedAt === 'number') {
               lastSyncedNotesSavedAtRef.current = {
                 courseId: currentCourseId,
@@ -1910,6 +1922,8 @@ export function StudyProvider({ children }: { children: ReactNode }) {
               };
             }
             if (remoteNotes.exists) {
+              baseNotesForDiff = remoteNotes.notes;
+              baseOverallForDiff = remoteNotes.overallNote;
               const baseline = loadedNotesRef.current;
               const mergedNotes: Record<string, string> = { ...remoteNotes.notes };
               const allKeys = new Set([
@@ -1956,12 +1970,31 @@ export function StudyProvider({ children }: { children: ReactNode }) {
         }
 
         // Write courseNotes first so other devices (e.g. APK) never observe studyData updates
-        // before the accompanying courseNotes chunks are committed in Firestore.
-        await writeCourseNotesSnapshot(notesDocRef, notesData, savedAt, remoteWasChunked);
+        // before the accompanying courseNotes items are committed in Firestore.
+        if (remoteStorageMode === 'items') {
+          const upserts: Array<[string, string]> = [];
+          const deletes: string[] = [];
+          if ((overallNoteToSaveMerged || '') !== (baseOverallForDiff || '')) {
+            if (overallNoteToSaveMerged) upserts.push(['__overall__', overallNoteToSaveMerged]);
+            else deletes.push('__overall__');
+          }
+          const diffKeys = new Set([...Object.keys(baseNotesForDiff), ...Object.keys(notesToSave)]);
+          for (const key of diffKeys) {
+            const prevVal = baseNotesForDiff[key] || '';
+            const nextVal = notesToSave[key] || '';
+            if (nextVal !== prevVal) {
+              if (nextVal) upserts.push([key, nextVal]);
+              else deletes.push(key);
+            }
+          }
+          await writeCourseNotesIncremental(notesDocRef, { upserts, deletes, savedAt });
+        } else {
+          await writeCourseNotesSnapshot(notesDocRef, notesData, savedAt, remoteWasChunked);
+        }
         lastSyncedNotesSavedAtRef.current = {
           courseId: currentCourseId,
           savedAt,
-          chunked: remoteWasChunked || byteSize(JSON.stringify(notesData)) > FIRESTORE_NOTE_LIMIT,
+          chunked: false,
         };
         await setDoc(docRef, mainPayload, { merge: false });
       } else {

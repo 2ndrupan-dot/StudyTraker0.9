@@ -593,11 +593,14 @@ export function Subjects() {
 
   const handleExecuteCopy = (subj: Subject, withNotes: boolean) => {
     const cloned = cloneSubjectTree(subj, { withNotes });
-    const json = JSON.stringify(cloned);
+    const payload = { __studyTrackerCopy: true, copiedAt: Date.now(), subject: cloned };
+    const json = JSON.stringify(payload);
     try {
       localStorage.setItem(COPIED_SUBJECT_STORAGE_KEY, json);
     } catch (err) {
       console.warn('localStorage save failed', err);
+      // Remove any stale older subject so paste doesn't fall back to an old copy
+      try { localStorage.removeItem(COPIED_SUBJECT_STORAGE_KEY); } catch {}
     }
     if (navigator?.clipboard?.writeText) {
       navigator.clipboard.writeText(json).catch(() => {});
@@ -623,21 +626,41 @@ export function Subjects() {
       toast.error(lang === 'bn' ? 'আপনার এই কোর্সে সাবজেক্ট যোগ করার অনুমতি নেই' : 'You do not have permission to add subjects to this course');
       return;
     }
-    let raw: string | null = null;
+
+    const parseCopiedPayload = (rawStr: string | null | undefined): { subject: Subject; copiedAt: number } | null => {
+      if (!rawStr) return null;
+      try {
+        const parsed = JSON.parse(rawStr);
+        if (parsed && parsed.__studyTrackerCopy && parsed.subject && typeof parsed.subject.title === 'string' && Array.isArray(parsed.subject.chapters)) {
+          return { subject: parsed.subject as Subject, copiedAt: typeof parsed.copiedAt === 'number' ? parsed.copiedAt : 0 };
+        }
+        if (parsed && typeof parsed.title === 'string' && Array.isArray(parsed.chapters)) {
+          return { subject: parsed as Subject, copiedAt: 0 };
+        }
+      } catch {}
+      return null;
+    };
+
+    let localCandidate: { subject: Subject; copiedAt: number } | null = null;
     try {
-      raw = localStorage.getItem(COPIED_SUBJECT_STORAGE_KEY);
+      localCandidate = parseCopiedPayload(localStorage.getItem(COPIED_SUBJECT_STORAGE_KEY));
     } catch {}
 
-    if (!raw && navigator?.clipboard?.readText) {
+    let clipCandidate: { subject: Subject; copiedAt: number } | null = null;
+    if (navigator?.clipboard?.readText) {
       try {
         const clipText = await navigator.clipboard.readText();
-        if (clipText && clipText.includes('"chapters"') && clipText.includes('"title"')) {
-          raw = clipText;
-        }
+        clipCandidate = parseCopiedPayload(clipText);
       } catch {}
     }
 
-    if (!raw) {
+    // Always prefer the newest copy (clipboard wins on tie or when localStorage has no timestamp)
+    const chosen =
+      clipCandidate && (!localCandidate || clipCandidate.copiedAt >= localCandidate.copiedAt)
+        ? clipCandidate
+        : localCandidate;
+
+    if (!chosen) {
       toast.error(
         lang === 'bn'
           ? 'কপি করা কোনো সাবজেক্ট পাওয়া যায়নি! প্রথমে যেকোনো সাবজেক্টের Copy বাটনে ক্লিক করুন।'
@@ -647,13 +670,8 @@ export function Subjects() {
     }
 
     try {
-      const parsed = JSON.parse(raw) as Subject;
-      if (!parsed || typeof parsed.title !== 'string' || !Array.isArray(parsed.chapters)) {
-        toast.error(lang === 'bn' ? 'কপি করা সাবজেক্টের তথ্য সঠিক নয়!' : 'Invalid copied subject data!');
-        return;
-      }
       // cloneSubjectTree with withNotes: true preserves notes if they exist in the copied data
-      const newSubj = cloneSubjectTree(parsed, { withNotes: true });
+      const newSubj = cloneSubjectTree(chosen.subject, { withNotes: true });
       newSubj.color = getRandomColor();
       newSubj.deadline = new Date().toISOString();
       importSubject(newSubj);

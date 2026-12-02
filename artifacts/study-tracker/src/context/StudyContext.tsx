@@ -21,7 +21,7 @@ import {
   readCourseNotes,
   readCourseNotesFromSnap,
   reassembleEntries,
-  writeCourseNotesIncremental,
+  writeCourseNotesOverlay,
   writeCourseNotesSnapshot,
   writeSyncPayloadNotes,
 } from '@/lib/noteChunks';
@@ -1884,18 +1884,15 @@ export function StudyProvider({ children }: { children: ReactNode }) {
       let overallNoteToSaveMerged = loadedOverallNoteRef.current;
 
       if (notesChanged) {
-        let remoteWasChunked = false;
-        let remoteStorageMode: 'items' | 'legacy' = 'legacy';
+        let remoteDocExists = false;
         let baseNotesForDiff: Record<string, string> = loadedNotesRef.current;
         let baseOverallForDiff: string = loadedOverallNoteRef.current;
         try {
           const notesSnap = await getDoc(notesDocRef);
+          remoteDocExists = notesSnap.exists();
           const snapData = notesSnap.exists()
-            ? (notesSnap.data() as { savedAt?: number; chunked?: boolean; storageMode?: string })
+            ? (notesSnap.data() as { savedAt?: number; chunked?: boolean })
             : null;
-          if (snapData?.storageMode === 'items') {
-            remoteStorageMode = 'items';
-          }
           const matchesLastSynced =
             snapData &&
             typeof snapData.savedAt === 'number' &&
@@ -1905,20 +1902,15 @@ export function StudyProvider({ children }: { children: ReactNode }) {
           if (matchesLastSynced) {
             // No other device changed courseNotes since our last read/write —
             // skip downloading all notes and diff directly against our local baseline.
-            remoteWasChunked = !!snapData.chunked;
             notesToSave = notes;
             overallNoteToSaveMerged = overallNoteToSave;
           } else {
             const remoteNotes = await readCourseNotesFromSnap(notesDocRef, notesSnap);
-            remoteWasChunked = !!remoteNotes.chunked;
-            if (remoteNotes.storageMode === 'items') {
-              remoteStorageMode = 'items';
-            }
             if (typeof remoteNotes.savedAt === 'number') {
               lastSyncedNotesSavedAtRef.current = {
                 courseId: currentCourseId,
                 savedAt: remoteNotes.savedAt,
-                chunked: remoteWasChunked,
+                chunked: !!remoteNotes.chunked,
               };
             }
             if (remoteNotes.exists) {
@@ -1969,28 +1961,29 @@ export function StudyProvider({ children }: { children: ReactNode }) {
           notesGuardArmedRef.current = false;
         }
 
-        // Write courseNotes first so other devices (e.g. APK) never observe studyData updates
-        // before the accompanying courseNotes items are committed in Firestore.
-        if (remoteStorageMode === 'items') {
-          const upserts: Array<[string, string]> = [];
-          const deletes: string[] = [];
-          if ((overallNoteToSaveMerged || '') !== (baseOverallForDiff || '')) {
-            if (overallNoteToSaveMerged) upserts.push(['__overall__', overallNoteToSaveMerged]);
-            else deletes.push('__overall__');
-          }
-          const diffKeys = new Set([...Object.keys(baseNotesForDiff), ...Object.keys(notesToSave)]);
-          for (const key of diffKeys) {
-            const prevVal = baseNotesForDiff[key] || '';
-            const nextVal = notesToSave[key] || '';
-            if (nextVal !== prevVal) {
-              if (nextVal) upserts.push([key, nextVal]);
-              else deletes.push(key);
-            }
-          }
-          await writeCourseNotesIncremental(notesDocRef, { upserts, deletes, savedAt });
-        } else {
-          await writeCourseNotesSnapshot(notesDocRef, notesData, savedAt, remoteWasChunked);
+        // Write ONLY changed/deleted notes into courseNotes/{courseId}/items so
+        // existing base notes are never re-uploaded and saves finish in ~1 second.
+        const upserts: Array<[string, string]> = [];
+        const deletes: string[] = [];
+        if ((overallNoteToSaveMerged || '') !== (baseOverallForDiff || '')) {
+          if (overallNoteToSaveMerged) upserts.push(['__overall__', overallNoteToSaveMerged]);
+          else deletes.push('__overall__');
         }
+        const diffKeys = new Set([...Object.keys(baseNotesForDiff), ...Object.keys(notesToSave)]);
+        for (const key of diffKeys) {
+          const prevVal = baseNotesForDiff[key] || '';
+          const nextVal = notesToSave[key] || '';
+          if (nextVal !== prevVal) {
+            if (nextVal) upserts.push([key, nextVal]);
+            else deletes.push(key);
+          }
+        }
+        await writeCourseNotesOverlay(notesDocRef, {
+          upserts,
+          deletes,
+          savedAt,
+          docExists: remoteDocExists,
+        });
         lastSyncedNotesSavedAtRef.current = {
           courseId: currentCourseId,
           savedAt,

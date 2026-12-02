@@ -10,7 +10,7 @@ import {
 import { db } from '@/lib/firebase';
 import { useAuth } from './AuthContext';
 import { collectAllIds, filterSubjectsByIds, filterNotesMapByIds } from '@/lib/courseShare';
-import { readSyncPayloadNotes, writeCourseNotesSnapshot } from '@/lib/noteChunks';
+import { readCourseNotes, readSyncPayloadNotes, writeCourseNotesSnapshot } from '@/lib/noteChunks';
 
 // Super admins from env var (cannot be removed)
 const SUPER_ADMIN_EMAILS: string[] = (import.meta.env.VITE_ADMIN_EMAILS || '2ndrupan@gmail.com,rupan7816@gmail.com,pinakroy010@gmail.com')
@@ -1007,31 +1007,15 @@ export function AdminProvider({ children }: { children: ReactNode }) {
         const sdSnap = await getDoc(sdRef);
         const rawSd = sdSnap.exists() ? sdSnap.data() : {};
 
-        // Read courseNotes (handles both chunked and non-chunked formats)
+        // Read courseNotes (handles base, chunked, and incremental items overlay)
         let notesMap: Record<string, string> = {};
         let overallNote = '';
         if (rawSd.hasNotesDoc) {
           const ndRef = doc(db, 'users', user.id, 'courseNotes', params.courseId);
-          const ndSnap = await getDoc(ndRef);
-          if (ndSnap.exists()) {
-            const nd = ndSnap.data() as {
-              overallNote?: string;
-              notes?: Record<string, string>;
-              chunked?: boolean;
-            };
-            if (nd.chunked) {
-              const chunksCol = collection(
-                db, 'users', user.id, 'courseNotes', params.courseId, 'chunks'
-              );
-              const entries = await readChunkEntries(chunksCol);
-              const merged = reassembleEntries(entries);
-              overallNote = merged['__overall__'] || '';
-              delete merged['__overall__'];
-              notesMap = merged;
-            } else {
-              notesMap = nd.notes || {};
-              overallNote = nd.overallNote || '';
-            }
+          const remoteNotes = await readCourseNotes(ndRef);
+          if (remoteNotes.exists) {
+            notesMap = remoteNotes.notes;
+            overallNote = remoteNotes.overallNote;
           }
         }
 
@@ -1181,19 +1165,10 @@ export function AdminProvider({ children }: { children: ReactNode }) {
     let notesMap: Record<string, string> = {};
     let overallNote = '';
     if (rawSd.hasNotesDoc) {
-      const ndSnap = await getDoc(doc(db, 'users', user.id, 'courseNotes', share.courseId));
-      if (ndSnap.exists()) {
-        const nd = ndSnap.data() as { overallNote?: string; notes?: Record<string, string>; chunked?: boolean };
-        if (nd.chunked) {
-          const entries = await readChunkEntries(collection(db, 'users', user.id, 'courseNotes', share.courseId, 'chunks'));
-          const merged = reassembleEntries(entries);
-          overallNote = merged['__overall__'] || '';
-          delete merged['__overall__'];
-          notesMap = merged;
-        } else {
-          notesMap = nd.notes || {};
-          overallNote = nd.overallNote || '';
-        }
+      const remoteNotes = await readCourseNotes(doc(db, 'users', user.id, 'courseNotes', share.courseId));
+      if (remoteNotes.exists) {
+        notesMap = remoteNotes.notes;
+        overallNote = remoteNotes.overallNote;
       }
     }
     notesMap = filterNotesMapByIds(notesMap, idSet);
@@ -1234,19 +1209,10 @@ export function AdminProvider({ children }: { children: ReactNode }) {
     let notesMap: Record<string, string> = {};
     let overallNote = '';
     if (rawSd.hasNotesDoc) {
-      const ndSnap = await getDoc(doc(db, 'users', user.id, 'courseNotes', share.courseId));
-      if (ndSnap.exists()) {
-        const nd = ndSnap.data() as { overallNote?: string; notes?: Record<string, string>; chunked?: boolean };
-        if (nd.chunked) {
-          const entries = await readChunkEntries(collection(db, 'users', user.id, 'courseNotes', share.courseId, 'chunks'));
-          const merged = reassembleEntries(entries);
-          overallNote = merged['__overall__'] || '';
-          delete merged['__overall__'];
-          notesMap = merged;
-        } else {
-          notesMap = nd.notes || {};
-          overallNote = nd.overallNote || '';
-        }
+      const remoteNotes = await readCourseNotes(doc(db, 'users', user.id, 'courseNotes', share.courseId));
+      if (remoteNotes.exists) {
+        notesMap = remoteNotes.notes;
+        overallNote = remoteNotes.overallNote;
       }
     }
     notesMap = filterNotesMapByIds(notesMap, idSet);

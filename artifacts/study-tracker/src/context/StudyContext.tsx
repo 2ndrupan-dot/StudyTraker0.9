@@ -1252,19 +1252,18 @@ export function StudyProvider({ children }: { children: ReactNode }) {
           return data;
         }
 
-        let notesMap = nd.notes || {};
-        let overallNoteVal = nd.overallNote || '';
-        const sourceChunksColRef = sourceIsLegacyMain
-          ? collection(doc(db, 'users', user.id, 'courseNotes', 'main'), 'chunks')
-          : collection(notesDocRef, 'chunks');
-        // Once the flat notes map itself outgrows the Firestore document limit,
-        // it's split across a "chunks" subcollection — read and reassemble it.
-        if (nd.chunked) {
-          const entries = await readChunkEntries(sourceChunksColRef, nd.chunkGeneration, nd.chunkCount);
-          const merged = reassembleEntries(entries);
-          overallNoteVal = merged['__overall__'] || '';
-          delete merged['__overall__'];
-          notesMap = merged;
+        const sourceNotesRef = sourceIsLegacyMain
+          ? doc(db, 'users', user.id, 'courseNotes', 'main')
+          : notesDocRef;
+        const loadedRemoteNotes = await readCourseNotesFromSnap(sourceNotesRef, notesSnap);
+        const notesMap = loadedRemoteNotes.notes;
+        const overallNoteVal = loadedRemoteNotes.overallNote;
+        if (!sourceIsLegacyMain && typeof loadedRemoteNotes.savedAt === 'number') {
+          lastSyncedNotesSavedAtRef.current = {
+            courseId: activeCourseId,
+            savedAt: loadedRemoteNotes.savedAt,
+            chunked: !!loadedRemoteNotes.chunked,
+          };
         }
 
         // Copy the recovered legacy doc (and its chunks, if any) forward onto
@@ -1273,6 +1272,7 @@ export function StudyProvider({ children }: { children: ReactNode }) {
         if (sourceIsLegacyMain) {
           setDocQuietly(notesDocRef, nd).catch(() => {});
           if (nd.chunked) {
+            const sourceChunksColRef = collection(sourceNotesRef, 'chunks');
             (async () => {
               try {
                 const entries = await getDocs(sourceChunksColRef);

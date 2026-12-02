@@ -57,7 +57,7 @@ export const Input = React.forwardRef<HTMLInputElement, React.InputHTMLAttribute
 Input.displayName = 'Input';
 
 export const Modal = ({
-  isOpen, onClose, title, children, icon: Icon, align = 'center'
+  isOpen, onClose, title, children, icon: Icon, align = 'center', hideCloseButton = false
 }: {
   isOpen: boolean;
   onClose: () => void;
@@ -65,6 +65,7 @@ export const Modal = ({
   children: React.ReactNode;
   icon?: any;
   align?: 'center' | 'bottom';
+  hideCloseButton?: boolean;
 }) => {
   useBackHandler(isOpen, onClose);
   return (
@@ -113,12 +114,14 @@ export const Modal = ({
                   {Icon && <div className="p-2 bg-primary/10 rounded-full text-primary shrink-0"><Icon size={20} /></div>}
                   <h2 className="text-lg font-bold text-foreground break-words line-clamp-2 leading-snug">{title}</h2>
                 </div>
-                <button
-                  onClick={onClose}
-                  className="p-2 -mr-2 text-muted-foreground hover:bg-secondary rounded-full transition-colors"
-                >
-                  <X size={20} />
-                </button>
+                {!hideCloseButton && (
+                  <button
+                    onClick={onClose}
+                    className="p-2 -mr-2 text-muted-foreground hover:bg-secondary rounded-full transition-colors"
+                  >
+                    <X size={20} />
+                  </button>
+                )}
               </div>
               <div className="p-6 overflow-y-auto no-scrollbar">
                 {children}

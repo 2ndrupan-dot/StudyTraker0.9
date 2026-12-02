@@ -54,12 +54,12 @@ async function hasInternetConnection(): Promise<boolean> {
   }
 
   const controller = new AbortController();
-  const timeoutId = window.setTimeout(() => controller.abort(), 1500);
+  const timeoutId = window.setTimeout(() => controller.abort(), 2500);
 
   try {
-    // navigator.onLine can remain true when a device is connected to Wi-Fi
-    // without internet access. A no-cors request only checks reachability and
-    // does not read or send any user data.
+    // navigator.onLine can remain true on Android WebView when returning from
+    // Recents or when Wi-Fi/data has no internet access. A no-cors reachability
+    // check verifies actual internet connectivity.
     await fetch("https://www.gstatic.com/generate_204", {
       method: "GET",
       mode: "no-cors",
@@ -68,8 +68,7 @@ async function hasInternetConnection(): Promise<boolean> {
     });
     return true;
   } catch {
-    // If gstatic is blocked by an adblocker/firewall/webview sandbox but the browser says online, trust online
-    return typeof navigator !== "undefined" ? navigator.onLine : true;
+    return false;
   } finally {
     window.clearTimeout(timeoutId);
   }
@@ -107,17 +106,17 @@ function OfflineScreen({
           : "min-h-[100dvh] flex items-center justify-center bg-gradient-to-br from-indigo-50 via-white to-purple-50 px-6 py-10"
       }
     >
-      <div className="w-full max-w-md rounded-3xl border border-indigo-100 bg-white/90 p-8 text-center shadow-xl shadow-indigo-100/60 backdrop-blur-sm">
-        <div className="mx-auto mb-6 flex h-20 w-20 items-center justify-center rounded-3xl bg-indigo-50 text-primary">
+      <div className="w-full max-w-md rounded-3xl border border-indigo-200/90 bg-gradient-to-br from-indigo-100/95 via-purple-50 to-sky-100/90 p-8 text-center shadow-xl shadow-indigo-900/10 backdrop-blur-sm">
+        <div className="mx-auto mb-6 flex h-20 w-20 items-center justify-center rounded-3xl bg-indigo-600/15 text-indigo-700">
           <WifiOff size={40} strokeWidth={1.8} aria-hidden="true" />
         </div>
-        <h1 className="text-2xl font-bold tracking-tight text-foreground">
+        <h1 className="text-2xl font-bold tracking-tight text-slate-900">
           {checking ? "ইন্টারনেট সংযোগ পরীক্ষা করা হচ্ছে..." : "ইন্টারনেট সংযোগ নেই"}
         </h1>
-        <p className="mt-3 text-base font-medium text-foreground/80">
+        <p className="mt-3 text-base font-semibold text-slate-800">
           {checking ? "Checking your internet connection..." : "Please connect your internet and try again."}
         </p>
-        <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
+        <p className="mt-2 text-sm leading-relaxed text-slate-700">
           {checking
             ? "অনুগ্রহ করে অপেক্ষা করুন।"
             : "আপনার ইন্টারনেট সংযোগ পরীক্ষা করে আবার চেষ্টা করুন। সংযোগ ফিরে এলে নিচের বাটনে চাপ দিন।"}
@@ -126,7 +125,7 @@ function OfflineScreen({
           type="button"
           onClick={reload}
           disabled={isReloading || checking}
-          className="mt-7 inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-primary px-5 py-3.5 font-semibold text-primary-foreground shadow-lg shadow-primary/25 transition hover:opacity-90 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-70"
+          className="mt-7 inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-indigo-600 px-5 py-3.5 font-semibold text-white shadow-lg shadow-indigo-600/25 transition hover:bg-indigo-700 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-70"
         >
           <RefreshCw size={18} className={isReloading || checking ? "animate-spin" : ""} aria-hidden="true" />
           {checking
@@ -157,11 +156,16 @@ function OfflineGuard({ children }: { children: React.ReactNode }) {
 
   const verifyConnection = useCallback(async (showChecking = false) => {
     if (!navigator.onLine) {
-      setConnection("offline");
+      if (!hasPendingUserWrites() && !isOfflineActionPopupOpen()) {
+        setConnection("offline");
+      }
       return;
     }
     if (showChecking) setConnection("checking");
     const reachable = await hasInternetConnection();
+    if (!reachable && (hasPendingUserWrites() || isOfflineActionPopupOpen())) {
+      return;
+    }
     setConnection(reachable ? "online" : "offline");
   }, []);
 
@@ -177,10 +181,30 @@ function OfflineGuard({ children }: { children: React.ReactNode }) {
       }
       setConnection("offline");
     };
+    const handleVisibilityOrFocus = () => {
+      if (typeof document !== "undefined" && document.visibilityState === "visible") {
+        void verifyConnection(false);
+      }
+    };
 
     window.addEventListener("online", handleOnline);
     window.addEventListener("offline", handleOffline);
+    window.addEventListener("focus", handleVisibilityOrFocus);
+    document.addEventListener("visibilitychange", handleVisibilityOrFocus);
     void verifyConnection(true);
+
+    // Periodic check catches cases where Android WebView/browser drops internet
+    // without firing a window 'offline' event (e.g. Recents resume or Wi-Fi without net).
+    const intervalId = window.setInterval(() => {
+      if (
+        typeof document !== "undefined" &&
+        document.visibilityState === "visible" &&
+        !hasPendingUserWrites() &&
+        !isOfflineActionPopupOpen()
+      ) {
+        void verifyConnection(false);
+      }
+    }, 8000);
 
     let appStateHandle: { remove: () => Promise<void> } | undefined;
     let active = true;
@@ -197,8 +221,11 @@ function OfflineGuard({ children }: { children: React.ReactNode }) {
 
     return () => {
       active = false;
+      window.clearInterval(intervalId);
       window.removeEventListener("online", handleOnline);
       window.removeEventListener("offline", handleOffline);
+      window.removeEventListener("focus", handleVisibilityOrFocus);
+      document.removeEventListener("visibilitychange", handleVisibilityOrFocus);
       appStateHandle?.remove();
     };
   }, [verifyConnection]);

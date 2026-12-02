@@ -88,6 +88,7 @@ function OfflineActionPopup() {
       title={lang === 'bn' ? 'আপনি অফলাইনে আছেন' : 'You Are Offline'}
       icon={WifiOff}
       align="center"
+      hideCloseButton
     >
       <div className="space-y-5 text-center">
         <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-amber-500/15 text-amber-500">

@@ -730,6 +730,7 @@ export function TestRunner() {
         cancelText={lang === 'bn' ? 'কন্টিনিউ টেস্ট' : 'Continue Test'}
         confirmText={lang === 'bn' ? 'টেস্ট থেকে বের হন' : 'Exit Test'}
         isDanger
+        hideCloseButton
       />
     </div>
   );

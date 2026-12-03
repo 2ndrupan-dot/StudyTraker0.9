@@ -1065,10 +1065,10 @@ export const NoteEditorModal = ({
 };
 
 export const ConfirmModal = ({
-  isOpen, onClose, onConfirm, title, message, confirmText = "Confirm", cancelText = "Cancel", isDanger = false
+  isOpen, onClose, onConfirm, title, message, confirmText = "Confirm", cancelText = "Cancel", isDanger = false, hideCloseButton = false
 }: any) => {
   return (
-    <Modal isOpen={isOpen} onClose={onClose} title={title} align="center">
+    <Modal isOpen={isOpen} onClose={onClose} title={title} align="center" hideCloseButton={hideCloseButton}>
       <p className="text-muted-foreground mb-8 leading-relaxed">{message}</p>
       <div className="flex gap-3">
         <Button variant="secondary" className="flex-1" onClick={onClose}>{cancelText}</Button>

@@ -724,11 +724,11 @@ export function TestRunner() {
         title={lang === 'bn' ? 'টেস্ট থেকে বেরিয়ে যাবেন?' : 'Exit Test?'}
         message={
           lang === 'bn'
-            ? 'আপনি কি এই টেস্টটি বাতিল করে বেরিয়ে যেতে চান, নাকি টেস্ট চালিয়ে যেতে চান?'
-            : 'Do you want to cancel and exit this test, or continue taking it?'
+            ? 'আপনি কি এই টেস্ট থেকে বেরিয়ে যেতে চান, নাকি টেস্ট চালিয়ে যেতে চান?'
+            : 'Do you want to exit this test or continue taking it?'
         }
         cancelText={lang === 'bn' ? 'কন্টিনিউ টেস্ট' : 'Continue Test'}
-        confirmText={lang === 'bn' ? 'ক্যান্সেল' : 'Cancel'}
+        confirmText={lang === 'bn' ? 'টেস্ট থেকে বের হন' : 'Exit Test'}
         isDanger
       />
     </div>

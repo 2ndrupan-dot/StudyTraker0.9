@@ -729,7 +729,12 @@ export function TestRunner() {
         }
         cancelText={lang === 'bn' ? 'কন্টিনিউ টেস্ট' : 'Continue Test'}
         confirmText={lang === 'bn' ? 'টেস্ট থেকে বের হন' : 'Exit Test'}
-        cancelClassName="bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500 hover:text-white"
+        cardClassName="bg-gradient-to-br from-indigo-100 via-purple-50 to-sky-100"
+        headerClassName="border-indigo-200/80"
+        titleClassName="text-slate-900"
+        messageClassName="text-slate-700 font-medium"
+        cancelClassName="bg-emerald-600/15 text-emerald-800 hover:bg-emerald-600 hover:text-white border border-emerald-600/25"
+        confirmClassName="bg-red-600/15 text-red-700 hover:bg-red-600 hover:text-white border border-red-600/25"
         isDanger
         hideCloseButton
       />

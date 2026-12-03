@@ -58,7 +58,7 @@ export const Input = React.forwardRef<HTMLInputElement, React.InputHTMLAttribute
 Input.displayName = 'Input';
 
 export const Modal = ({
-  isOpen, onClose, title, children, icon: Icon, align = 'center', hideCloseButton = false
+  isOpen, onClose, title, children, icon: Icon, align = 'center', hideCloseButton = false, cardClassName = '', titleClassName = '', headerClassName = ''
 }: {
   isOpen: boolean;
   onClose: () => void;
@@ -67,6 +67,9 @@ export const Modal = ({
   icon?: any;
   align?: 'center' | 'bottom';
   hideCloseButton?: boolean;
+  cardClassName?: string;
+  titleClassName?: string;
+  headerClassName?: string;
 }) => {
   useBackHandler(isOpen, onClose);
   return (
@@ -108,12 +111,13 @@ export const Modal = ({
                 "w-full bg-card flex flex-col overflow-hidden",
                 align === 'bottom'
                   ? "rounded-t-3xl pb-8 border-t-[2px] border-x-[2px] border-indigo-500/70 max-h-[82vh]"
-                  : "rounded-[calc(1.5rem-1.5px)] max-h-[85vh]"
+                  : "rounded-[calc(1.5rem-1.5px)] max-h-[85vh]",
+                cardClassName
               )}>
-              <div className="flex items-center justify-between p-6 border-b border-border/50">
+              <div className={cn("flex items-center justify-between p-6 border-b border-border/50", headerClassName)}>
                 <div className="flex items-center gap-3 min-w-0 pr-2">
                   {Icon && <div className="p-2 bg-primary/10 rounded-full text-primary shrink-0"><Icon size={20} /></div>}
-                  <h2 className="text-lg font-bold text-foreground break-words line-clamp-2 leading-snug">{title}</h2>
+                  <h2 className={cn("text-lg font-bold text-foreground break-words line-clamp-2 leading-snug", titleClassName)}>{title}</h2>
                 </div>
                 {!hideCloseButton && (
                   <button
@@ -1065,14 +1069,14 @@ export const NoteEditorModal = ({
 };
 
 export const ConfirmModal = ({
-  isOpen, onClose, onConfirm, title, message, confirmText = "Confirm", cancelText = "Cancel", isDanger = false, hideCloseButton = false, cancelClassName = ""
+  isOpen, onClose, onConfirm, title, message, confirmText = "Confirm", cancelText = "Cancel", isDanger = false, hideCloseButton = false, cancelClassName = "", confirmClassName = "", cardClassName = "", titleClassName = "", headerClassName = "", messageClassName = ""
 }: any) => {
   return (
-    <Modal isOpen={isOpen} onClose={onClose} title={title} align="center" hideCloseButton={hideCloseButton}>
-      <p className="text-muted-foreground mb-8 leading-relaxed">{message}</p>
+    <Modal isOpen={isOpen} onClose={onClose} title={title} align="center" hideCloseButton={hideCloseButton} cardClassName={cardClassName} titleClassName={titleClassName} headerClassName={headerClassName}>
+      <p className={cn("text-muted-foreground mb-8 leading-relaxed", messageClassName)}>{message}</p>
       <div className="flex gap-3">
         <Button variant="secondary" className={cn("flex-1", cancelClassName)} onClick={onClose}>{cancelText}</Button>
-        <Button variant={isDanger ? "danger" : "primary"} className="flex-1" onClick={() => { onConfirm(); onClose(); }}>{confirmText}</Button>
+        <Button variant={isDanger ? "danger" : "primary"} className={cn("flex-1", confirmClassName)} onClick={() => { onConfirm(); onClose(); }}>{confirmText}</Button>
       </div>
     </Modal>
   );

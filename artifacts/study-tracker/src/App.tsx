@@ -54,7 +54,7 @@ async function hasInternetConnection(): Promise<boolean> {
   }
 
   const controller = new AbortController();
-  const timeoutId = window.setTimeout(() => controller.abort(), 2500);
+  const timeoutId = window.setTimeout(() => controller.abort(), 6000);
 
   try {
     // navigator.onLine can remain true on Android WebView when returning from
@@ -154,6 +154,8 @@ function OfflineGuard({ children }: { children: React.ReactNode }) {
     hasMountedAppRef.current = true;
   }
 
+  const verifyInFlightRef = useRef(false);
+
   const verifyConnection = useCallback(async (showChecking = false) => {
     if (!navigator.onLine) {
       if (!hasPendingUserWrites() && !isOfflineActionPopupOpen()) {
@@ -161,12 +163,26 @@ function OfflineGuard({ children }: { children: React.ReactNode }) {
       }
       return;
     }
-    if (showChecking) setConnection("checking");
-    const reachable = await hasInternetConnection();
-    if (!reachable && (hasPendingUserWrites() || isOfflineActionPopupOpen())) {
-      return;
+    if (verifyInFlightRef.current) return;
+    verifyInFlightRef.current = true;
+    try {
+      if (showChecking) setConnection("checking");
+      let reachable = await hasInternetConnection();
+      // On slow mobile connections, a single 6s probe can occasionally time out.
+      // Confirm with a second probe before showing OfflineScreen while navigator.onLine is true.
+      if (!reachable && navigator.onLine) {
+        await new Promise(resolve => window.setTimeout(resolve, 1500));
+        if (navigator.onLine) {
+          reachable = await hasInternetConnection();
+        }
+      }
+      if (!reachable && (hasPendingUserWrites() || isOfflineActionPopupOpen())) {
+        return;
+      }
+      setConnection(reachable ? "online" : "offline");
+    } finally {
+      verifyInFlightRef.current = false;
     }
-    setConnection(reachable ? "online" : "offline");
   }, []);
 
   useEffect(() => {
@@ -204,7 +220,7 @@ function OfflineGuard({ children }: { children: React.ReactNode }) {
       ) {
         void verifyConnection(false);
       }
-    }, 8000);
+    }, 15000);
 
     let appStateHandle: { remove: () => Promise<void> } | undefined;
     let active = true;

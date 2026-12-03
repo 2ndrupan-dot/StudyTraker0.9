@@ -1,8 +1,14 @@
 package com.learningsathi.app;
 
+import android.content.Context;
 import android.os.Bundle;
+import android.print.PrintAttributes;
+import android.print.PrintDocumentAdapter;
+import android.print.PrintManager;
+import android.webkit.JavascriptInterface;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
+import android.webkit.WebViewClient;
 import com.getcapacitor.BridgeActivity;
 import com.google.firebase.FirebaseApp;
 import com.google.firebase.FirebaseOptions;
@@ -21,6 +27,40 @@ public class MainActivity extends BridgeActivity {
             FirebaseApp.initializeApp(this, options);
         }
         super.onCreate(savedInstanceState);
+        if (getBridge() != null && getBridge().getWebView() != null) {
+            getBridge().getWebView().addJavascriptInterface(new AndroidPrintBridge(), "AndroidPrintBridge");
+        }
+    }
+
+    private class AndroidPrintBridge {
+        private WebView activePrintWebView;
+
+        @JavascriptInterface
+        public void printHtml(final String html, final String title) {
+            runOnUiThread(() -> {
+                final String jobName = (title != null && !title.trim().isEmpty())
+                    ? title.trim()
+                    : "Learning Sathi Note";
+                WebView printView = new WebView(MainActivity.this);
+                printView.getSettings().setJavaScriptEnabled(false);
+                printView.setWebViewClient(new WebViewClient() {
+                    @Override
+                    public void onPageFinished(WebView view, String url) {
+                        PrintManager printManager = (PrintManager) getSystemService(Context.PRINT_SERVICE);
+                        if (printManager != null) {
+                            PrintDocumentAdapter adapter = view.createPrintDocumentAdapter(jobName);
+                            PrintAttributes attrs = new PrintAttributes.Builder()
+                                .setMediaSize(PrintAttributes.MediaSize.ISO_A4)
+                                .build();
+                            printManager.print(jobName, adapter, attrs);
+                        }
+                        activePrintWebView = null;
+                    }
+                });
+                activePrintWebView = printView;
+                printView.loadDataWithBaseURL(null, html, "text/html", "UTF-8", null);
+            });
+        }
     }
 
     @Override

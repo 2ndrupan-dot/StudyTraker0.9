@@ -1,5 +1,7 @@
-import React, { useMemo, useState, useEffect } from 'react';
+import React, { useMemo, useState, useEffect, useRef } from 'react';
 import { useLocation } from 'wouter';
+import { Capacitor } from '@capacitor/core';
+import { useBackHandler } from '@/lib/backHandler';
 import { useTest } from '@/context/TestContext';
 import { useLang } from '@/context/LangContext';
 import { useAdmin } from '@/context/AdminContext';
@@ -132,9 +134,35 @@ export function TestRunner() {
   // Confirm dialogs
   const [confirmStop, setConfirmStop] = useState(false);
   const [confirmBack, setConfirmBack] = useState(false);
+  const allowExitRef = useRef(false);
 
-  const handleGoBack = () => navigate(shareId ? '/today' : '/test');
-  const handleStop = () => navigate(shareId ? '/today' : '/test');
+  const testActive = !!card && questions.length > 0 && !finished;
+  // Intercept Android hardware back button while a test is in progress.
+  useBackHandler(testActive && !confirmBack && !confirmStop, () => {
+    setConfirmBack(true);
+  });
+
+  // Intercept mobile-web / PWA browser back button while a test is in progress.
+  useEffect(() => {
+    if (!testActive || Capacitor.isNativePlatform()) return;
+    window.history.pushState({ testRunnerGuard: true }, '');
+    const handlePopState = () => {
+      if (allowExitRef.current) return;
+      window.history.pushState({ testRunnerGuard: true }, '');
+      setConfirmBack(true);
+    };
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, [testActive]);
+
+  const handleGoBack = () => {
+    allowExitRef.current = true;
+    navigate(shareId ? '/today' : '/test');
+  };
+  const handleStop = () => {
+    allowExitRef.current = true;
+    navigate(shareId ? '/today' : '/test');
+  };
 
   if (!card || questions.length === 0) {
     return (
@@ -693,10 +721,14 @@ export function TestRunner() {
         isOpen={confirmBack}
         onClose={() => setConfirmBack(false)}
         onConfirm={handleGoBack}
-        title={t('testBack')}
-        message={t('testBackConfirm')}
-        confirmText={t('yes')}
-        cancelText={t('cancel')}
+        title={lang === 'bn' ? 'টেস্ট থেকে বেরিয়ে যাবেন?' : 'Exit Test?'}
+        message={
+          lang === 'bn'
+            ? 'আপনি কি এই টেস্টটি বাতিল করে বেরিয়ে যেতে চান, নাকি টেস্ট চালিয়ে যেতে চান?'
+            : 'Do you want to cancel and exit this test, or continue taking it?'
+        }
+        cancelText={lang === 'bn' ? 'কন্টিনিউ টেস্ট' : 'Continue Test'}
+        confirmText={lang === 'bn' ? 'ক্যান্সেল' : 'Cancel'}
         isDanger
       />
     </div>

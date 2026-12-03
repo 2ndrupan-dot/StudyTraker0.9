@@ -7,6 +7,7 @@ import { useStudy } from '@/context/StudyContext';
 import { useLang } from '@/context/LangContext';
 import { useLocation } from 'wouter';
 import { useBackHandler } from '@/lib/backHandler';
+import { exportHtmlToPdf } from '@/lib/pdfExport';
 
 export const Button = React.forwardRef<HTMLButtonElement, React.ButtonHTMLAttributes<HTMLButtonElement> & { variant?: 'primary' | 'secondary' | 'outline' | 'ghost' | 'danger' }>(
   ({ className, variant = 'primary', style, ...props }, ref) => {
@@ -741,34 +742,7 @@ export const NoteEditorModal = ({
 </body>
 </html>`;
 
-    // Open a blank window and write HTML directly — avoids blob: URL appearing
-    // in the browser's native print footer.
-    const win = window.open('', '_blank');
-    if (!win) return;
-    win.document.write(html);
-    win.document.close();
-
-    // Wait for all fonts to be ready before printing — this ensures the
-    // browser's print engine renders text as crisp vector outlines instead
-    // of falling back to a rasterised bitmap path when fonts aren't settled.
-    let printed = false;
-    const doPrint = () => {
-      if (printed) return;
-      printed = true;
-      win.focus();
-      win.print();
-    };
-
-    win.addEventListener('load', () => {
-      const fonts = (win.document as any).fonts as FontFaceSet | undefined;
-      if (fonts) {
-        fonts.ready.then(doPrint);
-      } else {
-        setTimeout(doPrint, 200);
-      }
-    });
-    // Safety fallback in case the load event never fires (some popup blockers).
-    setTimeout(doPrint, 1500);
+    exportHtmlToPdf(html, displayTitle || 'Note');
   };
 
   const handleCopy = React.useCallback(async () => {

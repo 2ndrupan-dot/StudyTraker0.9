@@ -1,5 +1,6 @@
 import React, { useState, useRef, useEffect, useMemo } from 'react';
 import ReactDOM from 'react-dom';
+import { exportHtmlToPdf } from '@/lib/pdfExport';
 import { useEditor, EditorContent, Extension, Editor } from '@tiptap/react';
 import { Node, mergeAttributes } from '@tiptap/core';
 import { DOMParser as ProseMirrorDOMParser } from '@tiptap/pm/model';
@@ -1184,17 +1185,7 @@ function SubjectNotesCompilerModal({
 </table>
 </body></html>`;
 
-    const win = window.open('', '_blank');
-    if (!win) return;
-    win.document.write(pdfHtml);
-    win.document.close();
-    let printed = false;
-    const doPrint = () => { if (printed) return; printed = true; win.focus(); win.print(); };
-    win.addEventListener('load', () => {
-      const fonts = (win.document as any).fonts as FontFaceSet | undefined;
-      if (fonts) fonts.ready.then(doPrint); else setTimeout(doPrint, 200);
-    });
-    setTimeout(doPrint, 1500);
+    exportHtmlToPdf(pdfHtml, selected.title || 'Note');
   };
 
   const inView = step === 'view';

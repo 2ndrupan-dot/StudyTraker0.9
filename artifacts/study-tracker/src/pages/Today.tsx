@@ -1239,9 +1239,25 @@ export function Today() {
       const repairedSubjectCount = new Set(repaired.map(t => t.subjectId)).size;
 
       if (repairedSubjectCount < targetCount) {
-        const fresh = generateSmartPlan(subjects, dailyBudgetMins, currentPending, todayStr);
-        setLockedPlan(fresh);
-        syncPlan(todayStr, fresh, false);
+        const completedToday = repaired.filter(t => isTaskCompleted(subjects, t));
+        const completedSubjIds = new Set(completedToday.map(t => t.subjectId));
+        const activeSubjIds = new Set(repaired.map(t => t.subjectId));
+        const neededSubjects = targetCount - activeSubjIds.size;
+        const fresh = generateSmartPlan(subjects, dailyBudgetMins, currentPending, todayStr)
+          .filter(t => !completedSubjIds.has(t.subjectId) && !activeSubjIds.has(t.subjectId));
+        // Keep only as many new subjects as needed to reach targetCount
+        const pickedNewSubjs: string[] = [];
+        const extraTasks: PlanTask[] = [];
+        for (const t of fresh) {
+          if (!pickedNewSubjs.includes(t.subjectId)) {
+            if (pickedNewSubjs.length >= neededSubjects) continue;
+            pickedNewSubjs.push(t.subjectId);
+          }
+          extraTasks.push(t);
+        }
+        const mergedPlan = [...repaired, ...extraTasks];
+        setLockedPlan(mergedPlan);
+        syncPlan(todayStr, mergedPlan, false);
       } else {
         setLockedPlan(repaired);
         const changed = repaired.length !== stored.tasks.length ||
@@ -1400,10 +1416,29 @@ export function Today() {
     itemIdsRef.current = currentIds;
 
     if (hasNewItems) {
-      const freshPlan = generateSmartPlan(subjects, dailyBudgetMins, pendingItems, todayStr);
-      setLockedPlan(freshPlan);
-      syncPlan(todayStr, freshPlan);
-      return;
+      const existingSubjIds = new Set(currentPlan.map(t => t.subjectId));
+      const activePendingSubjIdsNow = new Set(cleanedPending.map(p => p.task.subjectId));
+      const eligibleNow = subjects.filter(s => !s.completed && !activePendingSubjIdsNow.has(s.id));
+      const targetNow = Math.min(2, eligibleNow.length);
+
+      if (existingSubjIds.size < targetNow) {
+        const needed = targetNow - existingSubjIds.size;
+        const fresh = generateSmartPlan(subjects, dailyBudgetMins, cleanedPending, todayStr)
+          .filter(t => !existingSubjIds.has(t.subjectId));
+        const pickedNewSubjs: string[] = [];
+        const extraTasks: PlanTask[] = [];
+        for (const t of fresh) {
+          if (!pickedNewSubjs.includes(t.subjectId)) {
+            if (pickedNewSubjs.length >= needed) continue;
+            pickedNewSubjs.push(t.subjectId);
+          }
+          extraTasks.push(t);
+        }
+        const mergedPlan = [...currentPlan, ...extraTasks];
+        setLockedPlan(mergedPlan);
+        syncPlan(todayStr, mergedPlan);
+        return;
+      }
     }
     if (dirty) { setLockedPlan(currentPlan); syncPlan(todayStr, currentPlan); }
   }, [subjects, planReady]); // eslint-disable-line

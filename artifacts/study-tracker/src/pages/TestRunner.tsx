@@ -721,14 +721,15 @@ export function TestRunner() {
         isOpen={confirmBack}
         onClose={() => setConfirmBack(false)}
         onConfirm={handleGoBack}
-        title={lang === 'bn' ? 'টেস্ট থেকে বেরিয়ে যাবেন?' : 'Exit Test?'}
+        title={lang === 'bn' ? 'টেস্ট থেকে বেরিয়ে যাবেন ?' : 'Exit Test ?'}
         message={
           lang === 'bn'
-            ? 'আপনি কি এই টেস্ট থেকে বেরিয়ে যেতে চান, নাকি টেস্ট চালিয়ে যেতে চান?'
-            : 'Do you want to exit this test or continue taking it?'
+            ? 'আপনি কি এই টেস্ট থেকে বেরিয়ে যেতে চান, নাকি টেস্ট চালিয়ে যেতে চান ?'
+            : 'Do you want to exit this test or continue taking it ?'
         }
         cancelText={lang === 'bn' ? 'কন্টিনিউ টেস্ট' : 'Continue Test'}
         confirmText={lang === 'bn' ? 'টেস্ট থেকে বের হন' : 'Exit Test'}
+        cancelClassName="bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500 hover:text-white"
         isDanger
         hideCloseButton
       />

@@ -2,7 +2,7 @@ import React, { createContext, useContext, useState, useEffect, useRef, ReactNod
 import { Subject, Chapter, Topic, Subtopic, Concept, Point, CourseSettings, MarkLevel, MarkPath, TempNoteItem, NotePage, NoteElement } from '@/lib/types';
 import { useAuth } from './AuthContext';
 import { useCourse } from './CourseContext';
-import { addDays, formatISO } from 'date-fns';
+import { addDays, formatISO, format, parseISO, differenceInCalendarDays } from 'date-fns';
 import { nowIST, addDaysIST, toDateStrIST } from '@/lib/istTime';
 import { doc, getDoc, getDocFromServer, getDocs, onSnapshot, collection, query, where, type CollectionReference, type DocumentReference } from 'firebase/firestore';
 import {
@@ -374,7 +374,7 @@ interface StudyContextType {
   setNote: (path: MarkPath, note: string) => void;
   toggleImportant: (path: MarkPath) => void;
   toggleWeak: (path: MarkPath) => void;
-  setCourseTotalDays: (days: number) => void;
+  setCourseTotalDays: (days: number, targetEndDate?: string) => void;
   setDailyStudyHours: (hours: number) => void;
   setCourseStartDate: (date: string) => void;
   setTimezone: (tz: string) => void;
@@ -2554,20 +2554,45 @@ export function StudyProvider({ children }: { children: ReactNode }) {
     return w;
   };
 
+  const getEffectiveRemainingDays = (s: CourseSettings): number | null => {
+    if (s.courseEndDate) {
+      try {
+        const todayDate = parseISO(toDateStrIST(nowIST(s.timezone)));
+        const endDate = parseISO(s.courseEndDate);
+        return Math.max(1, differenceInCalendarDays(endDate, todayDate));
+      } catch { /* fall back to courseTotalDays */ }
+    }
+    return s.courseTotalDays;
+  };
+
   const redistributeDays = (curr: Subject[], courseDays: number | null): Subject[] => {
-    if (!courseDays) return curr;
-    const today = new Date();
+    const effectiveDays = courseDays ?? getEffectiveRemainingDays(settings);
+    if (!effectiveDays) return curr;
+    const todayDate = parseISO(toDateStrIST(nowIST(settings.timezone)));
     let manualSum = 0, autoWeightSum = 0;
     curr.forEach(s => {
       if (s.manualDays) manualSum += s.allocatedDays;
       else autoWeightSum += calculateWeight(s);
     });
-    const pool = Math.max(0, courseDays - manualSum);
+    const pool = Math.max(0, effectiveDays - manualSum);
+    const autoSubjects = curr.filter(s => !s.manualDays);
+    const lastAutoId = autoSubjects[autoSubjects.length - 1]?.id;
+    let allocatedAutoSum = 0;
+    let cumulativeAutoDays = 0;
+
     return curr.map(s => {
-      if (s.manualDays) return { ...s, deadline: formatISO(addDays(today, s.allocatedDays)) };
+      if (s.manualDays) return { ...s, deadline: formatISO(addDays(todayDate, s.allocatedDays)) };
       const w = calculateWeight(s);
-      const allocated = autoWeightSum > 0 ? Math.round((w / autoWeightSum) * pool) : 0;
-      return { ...s, allocatedDays: allocated, deadline: formatISO(addDays(today, allocated)) };
+      let allocated = autoWeightSum > 0 ? Math.round((w / autoWeightSum) * pool) : 0;
+      if (s.id === lastAutoId && autoSubjects.length > 0) {
+        allocated = Math.max(1, pool - allocatedAutoSum);
+      }
+      allocatedAutoSum += allocated;
+      cumulativeAutoDays += allocated;
+      // Distribute deadlines cumulatively across the remaining course timeline
+      // so subjects finish sequentially up to the locked Target End Date.
+      const deadlineDays = Math.min(effectiveDays, Math.max(allocated, cumulativeAutoDays));
+      return { ...s, allocatedDays: allocated, deadline: formatISO(addDays(todayDate, deadlineDays)) };
     });
   };
 
@@ -2603,11 +2628,19 @@ export function StudyProvider({ children }: { children: ReactNode }) {
     updateSubtopicFn(subjId, chId, tId, subId, sub => ({ ...sub, concepts: sub.concepts.map(c => c.id === cId ? updater(c) : c) }));
 
   // ─── Subject methods ───────────────────────────────────────────────────
-  const setCourseTotalDays = (days: number) => {
+  const setCourseTotalDays = (days: number, targetEndDate?: string) => {
+    const todayStr = toDateStrIST(nowIST(settings.timezone));
+    let resolvedEndDate = targetEndDate;
+    if (!resolvedEndDate) {
+      try {
+        resolvedEndDate = format(addDays(parseISO(todayStr), days), 'yyyy-MM-dd');
+      } catch { /* ignore */ }
+    }
     setSettings(prev => ({
       ...prev,
       courseTotalDays: days,
-      ...(!prev.courseStartDate ? { courseStartDate: toDateStrIST(nowIST(prev.timezone)) } : {}),
+      ...(resolvedEndDate ? { courseEndDate: resolvedEndDate } : {}),
+      ...(!prev.courseStartDate ? { courseStartDate: todayStr } : {}),
     }));
     setSubjects(curr => {
       const redistributed = redistributeDays(curr, days);
@@ -2617,7 +2650,8 @@ export function StudyProvider({ children }: { children: ReactNode }) {
 
   const setDailyStudyHours = (hours: number) => {
     setSettings(prev => ({ ...prev, dailyStudyHours: hours }));
-    setSubjects(curr => applyTimeAdjustment(curr, hours, settings.courseTotalDays));
+    const effectiveDays = getEffectiveRemainingDays(settings);
+    setSubjects(curr => applyTimeAdjustment(curr, hours, effectiveDays));
   };
 
   const setTimezone = (tz: string) => {

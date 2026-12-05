@@ -1739,9 +1739,18 @@ export function Today() {
   // ── Adaptive pressure ──────────────────────────────────────────────────────
   const pressure = calculateAdaptivePressure(completedMins, dailyBudgetMins, pendingItems.length);
 
+  const effectiveCourseDays = (() => {
+    if (settings.courseEndDate) {
+      try {
+        return Math.max(0, differenceInCalendarDays(parseISO(settings.courseEndDate), parseISO(todayStr)));
+      } catch { /* fall back */ }
+    }
+    return settings.courseTotalDays ?? null;
+  })();
+
   // ── Time engine stats ──────────────────────────────────────────────────────
   const totalContent = totalContentMinutes(subjects);
-  const availableTime = (settings.dailyStudyHours ?? 3) * 60 * (settings.courseTotalDays ?? 0);
+  const availableTime = (settings.dailyStudyHours ?? 3) * 60 * (effectiveCourseDays ?? 0);
 
   // ── Next item (Continue Learning) ─────────────────────────────────────────
   const nextItem = findNextItem(subjects);
@@ -1816,7 +1825,7 @@ export function Today() {
   const handleSetDays = () => {
     const d = parseInt(daysInput, 10);
     if (!isNaN(d) && d > 0) {
-      setCourseTotalDays(d);
+      setCourseTotalDays(d, endDateInput || undefined);
       setDaysModalOpen(false);
     }
   };
@@ -2172,12 +2181,23 @@ export function Today() {
                 <motion.button
                   whileTap={{ scale: 0.97 }}
                   onClick={() => {
-                    const currentDays = settings.courseTotalDays;
-                    if (currentDays && currentDays > 0) {
-                      setDaysInput(currentDays.toString());
+                    if (settings.courseEndDate) {
+                      setEndDateInput(settings.courseEndDate);
                       try {
                         const todayDate = parseISO(todayIST(settings?.timezone));
-                        setEndDateInput(format(addDays(todayDate, currentDays), 'yyyy-MM-dd'));
+                        const remaining = Math.max(1, differenceInCalendarDays(parseISO(settings.courseEndDate), todayDate));
+                        setDaysInput(remaining.toString());
+                      } catch {
+                        setDaysInput(settings.courseTotalDays?.toString() || '');
+                      }
+                    } else if (settings.courseTotalDays && settings.courseTotalDays > 0) {
+                      const currentDays = settings.courseTotalDays;
+                      setDaysInput(currentDays.toString());
+                      try {
+                        const baseDate = settings.courseStartDate
+                          ? parseISO(settings.courseStartDate)
+                          : parseISO(todayIST(settings?.timezone));
+                        setEndDateInput(format(addDays(baseDate, currentDays), 'yyyy-MM-dd'));
                       } catch {
                         setEndDateInput('');
                       }
@@ -2191,7 +2211,7 @@ export function Today() {
                 >
                   <Target size={12} className="text-white/80 shrink-0" />
                   <span className="text-white/80 text-[11px] font-medium whitespace-nowrap">{t('courseCompletion')}:</span>
-                  <span className="text-white text-[12px] font-bold">{settings.courseTotalDays ? `${settings.courseTotalDays} Days` : '—'}</span>
+                  <span className="text-white text-[12px] font-bold">{effectiveCourseDays !== null ? `${effectiveCourseDays} Days` : '—'}</span>
                 </motion.button>
                 <motion.button
                   whileTap={{ scale: 0.97 }}

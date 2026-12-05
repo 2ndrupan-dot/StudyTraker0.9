@@ -80,6 +80,7 @@ export interface CourseSettings {
   courseTotalDays: number | null;
   dailyStudyHours: number;
   courseStartDate?: string;
+  courseEndDate?: string;
   resetScheduled?: boolean;
   timezone?: string;
   globalNoteSize?: string;

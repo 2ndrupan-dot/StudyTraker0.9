@@ -21,6 +21,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { ScrollReveal } from '@/components/ScrollReveal';
 import { StudyActivityChart } from '@/components/StudyActivityChart';
 import { format, parseISO, isValid, differenceInCalendarDays, addDays } from 'date-fns';
+import { todayIST } from '@/lib/istTime';
 import { doc, onSnapshot } from 'firebase/firestore';
 import { updateDocQuietly, setDocQuietly } from '@/lib/saveStatus';
 import { db } from '@/lib/firebase';
@@ -503,11 +504,15 @@ export function Progress() {
 
   const remainingPercent = Math.max(0, 100 - overallProg);
 
-  const hasTarget = !!(settings?.courseStartDate && settings?.courseTotalDays && settings.courseTotalDays > 0);
-  const courseEndDate = hasTarget
-    ? addDays(parseISO(settings!.courseStartDate!), settings!.courseTotalDays!)
+  const hasTarget = !!(settings?.courseEndDate || (settings?.courseStartDate && settings?.courseTotalDays && settings.courseTotalDays > 0));
+  const courseEndDate = settings?.courseEndDate
+    ? parseISO(settings.courseEndDate)
+    : (settings?.courseStartDate && settings?.courseTotalDays && settings.courseTotalDays > 0)
+      ? addDays(parseISO(settings.courseStartDate), settings.courseTotalDays)
+      : null;
+  const daysRemaining = courseEndDate
+    ? differenceInCalendarDays(courseEndDate, parseISO(todayIST(settings?.timezone)))
     : null;
-  const daysRemaining = courseEndDate ? differenceInCalendarDays(courseEndDate, new Date()) : null;
   const effectiveDays = daysRemaining !== null ? Math.max(daysRemaining, 1) : null;
   const dailyTarget = effectiveDays !== null ? remainingPercent / effectiveDays : null;
 

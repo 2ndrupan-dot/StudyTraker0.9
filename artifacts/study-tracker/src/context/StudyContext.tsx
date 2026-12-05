@@ -2569,30 +2569,19 @@ export function StudyProvider({ children }: { children: ReactNode }) {
     const effectiveDays = courseDays ?? getEffectiveRemainingDays(settings);
     if (!effectiveDays) return curr;
     const todayDate = parseISO(toDateStrIST(nowIST(settings.timezone)));
-    let manualSum = 0, autoWeightSum = 0;
-    curr.forEach(s => {
-      if (s.manualDays) manualSum += s.allocatedDays;
-      else autoWeightSum += calculateWeight(s);
-    });
-    const pool = Math.max(0, effectiveDays - manualSum);
     const autoSubjects = curr.filter(s => !s.manualDays);
-    const lastAutoId = autoSubjects[autoSubjects.length - 1]?.id;
-    let allocatedAutoSum = 0;
-    let cumulativeAutoDays = 0;
+    const maxWeight = autoSubjects.reduce((max, s) => Math.max(max, calculateWeight(s)), 0);
 
     return curr.map(s => {
-      if (s.manualDays) return { ...s, deadline: formatISO(addDays(todayDate, s.allocatedDays)) };
-      const w = calculateWeight(s);
-      let allocated = autoWeightSum > 0 ? Math.round((w / autoWeightSum) * pool) : 0;
-      if (s.id === lastAutoId && autoSubjects.length > 0) {
-        allocated = Math.max(1, pool - allocatedAutoSum);
+      if (s.manualDays) {
+        const clampedManual = Math.min(effectiveDays, Math.max(1, s.allocatedDays));
+        return { ...s, deadline: formatISO(addDays(todayDate, clampedManual)) };
       }
-      allocatedAutoSum += allocated;
-      cumulativeAutoDays += allocated;
-      // Distribute deadlines cumulatively across the remaining course timeline
-      // so subjects finish sequentially up to the locked Target End Date.
-      const deadlineDays = Math.min(effectiveDays, Math.max(allocated, cumulativeAutoDays));
-      return { ...s, allocatedDays: allocated, deadline: formatISO(addDays(todayDate, deadlineDays)) };
+      const w = calculateWeight(s);
+      const allocated = maxWeight > 0
+        ? Math.min(effectiveDays, Math.max(1, Math.round((w / maxWeight) * effectiveDays)))
+        : effectiveDays;
+      return { ...s, allocatedDays: allocated, deadline: formatISO(addDays(todayDate, allocated)) };
     });
   };
 

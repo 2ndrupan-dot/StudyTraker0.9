@@ -690,9 +690,24 @@ export function Evento() {
           </div>
         </div>
 
-        {/* Section Tabs: Course Evento (Admin / Shared Course), Personal Evento, Extra Evento */}
+        {/* Section Tabs: Personal Evento, Course Evento (Admin / Shared Course), Extra Evento */}
         <div className="px-4 pt-4 max-w-2xl mx-auto">
           <div className="flex items-center gap-1.5 p-1 rounded-2xl bg-secondary/70 border border-border/60">
+            <button
+              type="button"
+              onClick={() => {
+                setActiveTab('personal');
+                setEditingItem(null);
+              }}
+              className={cn(
+                'flex-1 py-2 px-2.5 rounded-xl text-xs sm:text-sm font-semibold transition-all truncate',
+                activeTab === 'personal'
+                  ? 'bg-primary text-primary-foreground shadow-sm'
+                  : 'text-muted-foreground hover:text-foreground',
+              )}
+            >
+              {isBn ? 'Personal Evento' : 'Personal Evento'}
+            </button>
             {canViewCourseEvento && (
               <button
                 type="button"
@@ -710,21 +725,6 @@ export function Evento() {
                 {isBn ? 'Course Evento' : 'Course Evento'}
               </button>
             )}
-            <button
-              type="button"
-              onClick={() => {
-                setActiveTab('personal');
-                setEditingItem(null);
-              }}
-              className={cn(
-                'flex-1 py-2 px-2.5 rounded-xl text-xs sm:text-sm font-semibold transition-all truncate',
-                activeTab === 'personal'
-                  ? 'bg-primary text-primary-foreground shadow-sm'
-                  : 'text-muted-foreground hover:text-foreground',
-              )}
-            >
-              {isBn ? 'Personal Evento' : 'Personal Evento'}
-            </button>
             <button
               type="button"
               onClick={() => {

@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Layout } from '@/components/Layout';
+import { ScrollReveal } from '@/components/ScrollReveal';
 import { useStudy } from '@/context/StudyContext';
 import { useAuth } from '@/context/AuthContext';
 import { useCourse } from '@/context/CourseContext';
@@ -282,7 +283,7 @@ export function Evento() {
       toast.error(
         isBn
           ? 'কোর্স ইভেন্ট শুধুমাত্র দেখা যাবে। নিজের ইভেন্ট যোগ করতে Personal বা Extra ট্যাব ব্যবহার করুন।'
-          : 'Course Evento is read-only. Use Personal or Extra tab to add your own events.',
+          : 'Course Events is read-only. Use Personal or Extra tab to add your own events.',
       );
       return;
     }
@@ -411,7 +412,7 @@ export function Evento() {
 
   const handleCopyAll = async () => {
     if (!canCopyEvento || !viewedSubject) return;
-    const lines: string[] = [`${viewedSubject.title} — Evento`, ''];
+    const lines: string[] = [`${viewedSubject.title} — Events`, ''];
     for (const group of sortedYearGroups) {
       lines.push(`[${group.year}]`);
       group.events.forEach((ev, idx) => {
@@ -567,7 +568,7 @@ export function Evento() {
 
   const handleDownloadPdf = () => {
     if (!canDownloadCurrentTab || !viewedSubject) return;
-    const safeTitle = escapeHtml(`${viewedSubject.title} — Evento`);
+    const safeTitle = escapeHtml(`${viewedSubject.title} — Events`);
     const now = new Date();
     const safeDate =
       now.toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' }) +
@@ -634,7 +635,7 @@ export function Evento() {
 </table>
 </body></html>`;
 
-    exportHtmlToPdf(html, `${viewedSubject.title} Evento`);
+    exportHtmlToPdf(html, `${viewedSubject.title} Events`);
   };
 
   const totalEventsCount = useMemo(
@@ -674,7 +675,7 @@ export function Evento() {
               )}
               <div className="min-w-0">
                 <h1 className="text-2xl font-bold text-white leading-tight truncate" style={{ textShadow: '0 1px 8px rgba(0,0,0,0.25)' }}>
-                  {inViewSection ? 'View Evento' : 'Evento'}
+                  {inViewSection ? 'View Events' : 'Events'}
                 </h1>
                 <p className="text-xs text-white/85 truncate">
                   {inViewSection
@@ -711,7 +712,7 @@ export function Evento() {
               )}
             >
               <UserIcon size={10} className="shrink-0" />
-              <span className="whitespace-nowrap">Personal Evento</span>
+              <span className="whitespace-nowrap">Personal Events</span>
             </button>
             {canViewCourseEvento && (
               <button
@@ -728,7 +729,7 @@ export function Evento() {
                 )}
               >
                 <BookOpen size={10} className="shrink-0" />
-                <span className="whitespace-nowrap">Course Evento</span>
+                <span className="whitespace-nowrap">Course Events</span>
               </button>
             )}
             <button
@@ -745,66 +746,78 @@ export function Evento() {
               )}
             >
               <Sparkles size={10} className="shrink-0" />
-              <span className="whitespace-nowrap">Extra Evento</span>
+              <span className="whitespace-nowrap">Extra Events</span>
             </button>
           </div>
         </div>
 
         {/* Main View: either Landing (2 options) OR View Evento (Subject cards) */}
+        <AnimatePresence mode="wait">
+          <motion.div
+            key={`${activeTab}-${inViewSection ? 'view' : 'landing'}`}
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -8 }}
+            transition={{ duration: 0.18 }}
+          >
         {!inViewSection ? (
-          <div className="px-4 pt-6 space-y-4 max-w-lg mx-auto">
-            <motion.button
-              type="button"
-              whileTap={{ scale: 0.985 }}
-              onClick={() => setInViewSection(true)}
-              className="w-full text-left rounded-2xl border border-indigo-200 dark:border-indigo-500/30 bg-gradient-to-r from-indigo-50 via-purple-50 to-sky-50 dark:from-indigo-950/60 dark:via-purple-950/50 dark:to-slate-900 p-5 shadow-sm hover:shadow-md transition-all flex items-center justify-between gap-4"
-            >
-              <div className="flex items-center gap-4 min-w-0">
-                <div className="w-12 h-12 rounded-2xl bg-indigo-600 text-white flex items-center justify-center shadow-md shrink-0">
-                  <Eye size={22} />
+          <div key={`landing-${activeTab}`} className="px-4 pt-6 space-y-4 max-w-lg mx-auto">
+            <ScrollReveal direction="up" delay={0}>
+              <motion.button
+                type="button"
+                whileTap={{ scale: 0.985 }}
+                onClick={() => setInViewSection(true)}
+                className="w-full text-left rounded-2xl border border-indigo-200 dark:border-indigo-500/30 bg-gradient-to-r from-indigo-50 via-purple-50 to-sky-50 dark:from-indigo-950/60 dark:via-purple-950/50 dark:to-slate-900 p-5 shadow-sm hover:shadow-md transition-all flex items-center justify-between gap-4"
+              >
+                <div className="flex items-center gap-4 min-w-0">
+                  <div className="w-12 h-12 rounded-2xl bg-indigo-600 text-white flex items-center justify-center shadow-md shrink-0">
+                    <Eye size={22} />
+                  </div>
+                  <div className="min-w-0">
+                    <h2 className="text-base font-bold text-foreground">View Events</h2>
+                    <p className="text-xs text-muted-foreground mt-0.5">
+                      {isBn
+                        ? `সাবজেক্ট অনুযায়ী A4 টেবিল দেখুন (${totalEventsCount}টি ইভেন্ট)`
+                        : `Browse subject A4 timeline sheets (${totalEventsCount} events)`}
+                    </p>
+                  </div>
                 </div>
-                <div className="min-w-0">
-                  <h2 className="text-base font-bold text-foreground">View Evento</h2>
-                  <p className="text-xs text-muted-foreground mt-0.5">
-                    {isBn
-                      ? `সাবজেক্ট অনুযায়ী A4 টেবিল দেখুন (${totalEventsCount}টি ইভেন্ট)`
-                      : `Browse subject A4 timeline sheets (${totalEventsCount} events)`}
-                  </p>
-                </div>
-              </div>
-              <ChevronRight size={20} className="text-indigo-500 shrink-0" />
-            </motion.button>
+                <ChevronRight size={20} className="text-indigo-500 shrink-0" />
+              </motion.button>
+            </ScrollReveal>
 
-            <motion.button
-              type="button"
-              whileTap={canEditCurrentTab ? { scale: 0.985 } : undefined}
-              onClick={() => openAddSheet()}
-              disabled={!canEditCurrentTab}
-              className={cn(
-                'w-full text-left rounded-2xl border p-5 shadow-sm transition-all flex items-center justify-between gap-4',
-                canEditCurrentTab
-                  ? 'border-emerald-200 dark:border-emerald-500/30 bg-gradient-to-r from-emerald-50 via-teal-50 to-cyan-50 dark:from-emerald-950/50 dark:via-teal-950/40 dark:to-slate-900 hover:shadow-md'
-                  : 'border-border bg-secondary/40 opacity-60 cursor-not-allowed',
-              )}
-            >
-              <div className="flex items-center gap-4 min-w-0">
-                <div className="w-12 h-12 rounded-2xl bg-emerald-600 text-white flex items-center justify-center shadow-md shrink-0">
-                  <Plus size={22} />
+            <ScrollReveal direction="up" delay={0.07}>
+              <motion.button
+                type="button"
+                whileTap={canEditCurrentTab ? { scale: 0.985 } : undefined}
+                onClick={() => openAddSheet()}
+                disabled={!canEditCurrentTab}
+                className={cn(
+                  'w-full text-left rounded-2xl border p-5 shadow-sm transition-all flex items-center justify-between gap-4',
+                  canEditCurrentTab
+                    ? 'border-emerald-200 dark:border-emerald-500/30 bg-gradient-to-r from-emerald-50 via-teal-50 to-cyan-50 dark:from-emerald-950/50 dark:via-teal-950/40 dark:to-slate-900 hover:shadow-md'
+                    : 'border-border bg-secondary/40 opacity-60 cursor-not-allowed',
+                )}
+              >
+                <div className="flex items-center gap-4 min-w-0">
+                  <div className="w-12 h-12 rounded-2xl bg-emerald-600 text-white flex items-center justify-center shadow-md shrink-0">
+                    <Plus size={22} />
+                  </div>
+                  <div className="min-w-0">
+                    <h2 className="text-base font-bold text-foreground">Add Events</h2>
+                    <p className="text-xs text-muted-foreground mt-0.5">
+                      {isBn
+                        ? 'সাবজেক্ট ও সাল দিয়ে নতুন ঘটনা যোগ করুন'
+                        : 'Add a new year-wise event under a subject'}
+                    </p>
+                  </div>
                 </div>
-                <div className="min-w-0">
-                  <h2 className="text-base font-bold text-foreground">Add Evento</h2>
-                  <p className="text-xs text-muted-foreground mt-0.5">
-                    {isBn
-                      ? 'সাবজেক্ট ও সাল দিয়ে নতুন ঘটনা যোগ করুন'
-                      : 'Add a new year-wise event under a subject'}
-                  </p>
-                </div>
-              </div>
-              <ChevronRight size={20} className="text-emerald-500 shrink-0" />
-            </motion.button>
+                <ChevronRight size={20} className="text-emerald-500 shrink-0" />
+              </motion.button>
+            </ScrollReveal>
           </div>
         ) : (
-          <div className="px-4 pt-4 space-y-3 max-w-2xl mx-auto">
+          <div key={`view-${activeTab}`} className="px-4 pt-4 space-y-3 max-w-2xl mx-auto">
             {subjects.length === 0 ? (
               <div className="text-center py-16 px-4 text-muted-foreground">
                 <BookOpen size={44} className="mx-auto mb-3 opacity-35" />
@@ -825,44 +838,47 @@ export function Evento() {
                 const accent = CARD_ACCENTS[idx % CARD_ACCENTS.length];
 
                 return (
-                  <motion.button
-                    key={subj.id}
-                    type="button"
-                    whileTap={{ scale: 0.985 }}
-                    onClick={() => {
-                      setViewSubjectId(subj.id);
-                      setSearchQuery('');
-                      setEditingItem(null);
-                    }}
-                    className={cn(
-                      'w-full text-left bg-gradient-to-r border rounded-2xl p-4 shadow-sm hover:shadow-md transition-all flex items-center justify-between gap-3',
-                      accent,
-                    )}
-                  >
-                    <div className="flex items-center gap-3 min-w-0">
-                      <div className="w-10 h-10 rounded-xl bg-white/70 dark:bg-white/10 flex items-center justify-center shrink-0">
-                        <CalendarClock size={18} className="text-primary" />
+                  <ScrollReveal key={subj.id} direction="up" delay={idx * 0.06}>
+                    <motion.button
+                      type="button"
+                      whileTap={{ scale: 0.985 }}
+                      onClick={() => {
+                        setViewSubjectId(subj.id);
+                        setSearchQuery('');
+                        setEditingItem(null);
+                      }}
+                      className={cn(
+                        'w-full text-left bg-gradient-to-r border rounded-2xl p-4 shadow-sm hover:shadow-md transition-all flex items-center justify-between gap-3',
+                        accent,
+                      )}
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <div className="w-10 h-10 rounded-xl bg-white/70 dark:bg-white/10 flex items-center justify-center shrink-0">
+                          <CalendarClock size={18} className="text-primary" />
+                        </div>
+                        <div className="min-w-0">
+                          <h3 className="font-bold text-foreground text-base truncate">{subj.title}</h3>
+                          <p className="text-xs text-muted-foreground mt-0.5">
+                            {loaded
+                              ? isBn
+                                ? `${yearCount}টি সাল • ${eventCount}টি ইভেন্ট`
+                                : `${yearCount} ${yearCount === 1 ? 'year' : 'years'} • ${eventCount} ${eventCount === 1 ? 'event' : 'events'}`
+                              : isBn
+                                ? 'লোড হচ্ছে...'
+                                : 'Loading...'}
+                          </p>
+                        </div>
                       </div>
-                      <div className="min-w-0">
-                        <h3 className="font-bold text-foreground text-base truncate">{subj.title}</h3>
-                        <p className="text-xs text-muted-foreground mt-0.5">
-                          {loaded
-                            ? isBn
-                              ? `${yearCount}টি সাল • ${eventCount}টি ইভেন্ট`
-                              : `${yearCount} ${yearCount === 1 ? 'year' : 'years'} • ${eventCount} ${eventCount === 1 ? 'event' : 'events'}`
-                            : isBn
-                              ? 'লোড হচ্ছে...'
-                              : 'Loading...'}
-                        </p>
-                      </div>
-                    </div>
-                    <ChevronRight size={18} className="text-muted-foreground shrink-0" />
-                  </motion.button>
+                      <ChevronRight size={18} className="text-muted-foreground shrink-0" />
+                    </motion.button>
+                  </ScrollReveal>
                 );
               })
             )}
           </div>
         )}
+          </motion.div>
+        </AnimatePresence>
       </div>
 
       {/* ── View Evento A4 Page Modal ── */}
@@ -890,7 +906,7 @@ export function Evento() {
                 <div className="flex items-center gap-2 min-w-0">
                   <CalendarClock size={18} className="text-primary shrink-0" />
                   <h2 className="font-bold text-sm sm:text-base text-foreground truncate">
-                    {viewedSubject.title} — Evento
+                    {viewedSubject.title} — Events
                   </h2>
                 </div>
                 <div className="flex items-center gap-1.5 shrink-0">
@@ -968,7 +984,7 @@ export function Evento() {
                       {viewedSubject.title}
                     </h3>
                     <span className="text-xs font-semibold text-indigo-600 bg-indigo-50 px-2.5 py-1 rounded-full">
-                      A4 Evento Sheet
+                      A4 Events Sheet
                     </span>
                   </div>
 
@@ -991,7 +1007,7 @@ export function Evento() {
                           className="mt-4 inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold hover:bg-indigo-700"
                         >
                           <Plus size={14} />
-                          <span>Add Evento</span>
+                          <span>Add Events</span>
                         </button>
                       )}
                     </div>
@@ -1129,7 +1145,7 @@ export function Evento() {
                     <div className="p-2 rounded-full bg-primary/10 text-primary">
                       <CalendarClock size={18} />
                     </div>
-                    <h2 className="font-bold text-base text-foreground">Add Evento</h2>
+                    <h2 className="font-bold text-base text-foreground">Add Events</h2>
                   </div>
                   <div className="flex items-center gap-2">
                     {canPasteEvento && (

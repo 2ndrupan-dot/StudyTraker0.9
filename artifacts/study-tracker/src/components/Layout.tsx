@@ -773,7 +773,7 @@ function SideNav({ onSearch }: { onSearch: () => void }) {
     { path: '/subjects', icon: BookOpen, label: t('subjects') },
     { path: '/notes', icon: FileText, label: t('notesTab') },
     { path: '/test', icon: ClipboardList, label: t('testTab') },
-    { path: '/evento', icon: CalendarClock, label: 'Evento' },
+    { path: '/evento', icon: CalendarClock, label: 'Events' },
     { path: '/progress', icon: UserIcon, label: t('profileTab') },
   ];
 
@@ -924,7 +924,7 @@ function BottomNav({ onSearchClick }: { onSearchClick: () => void }) {
     { path: '/subjects', icon: BookOpen,      label: t('subjects') },
     { path: '/notes',    icon: FileText,      label: t('notesTab') },
     { path: '/test',     icon: ClipboardList, label: t('testTab') },
-    { path: '/evento',   icon: CalendarClock, label: 'Evento' },
+    { path: '/evento',   icon: CalendarClock, label: 'Events' },
     { path: '/progress', icon: UserIcon,      label: t('profileTab') },
   ];
 

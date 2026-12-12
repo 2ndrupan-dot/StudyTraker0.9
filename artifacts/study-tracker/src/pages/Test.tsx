@@ -677,6 +677,14 @@ export function Test() {
             )}
           </AnimatePresence>
 
+          <AnimatePresence mode="wait">
+            <motion.div
+              key={`${activeTab}-${selectedSubjectId ?? 'grid'}`}
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -8 }}
+              transition={{ duration: 0.18 }}
+            >
           {/* ── Subject list view ── */}
           {!selectedSubjectId && (
             <>
@@ -872,6 +880,8 @@ export function Test() {
               )}
             </>
           )}
+            </motion.div>
+          </AnimatePresence>
         </div>
       </Layout>
 

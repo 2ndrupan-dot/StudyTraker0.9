@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Layout } from '@/components/Layout';
 import { useStudy } from '@/context/StudyContext';
 import { useAuth } from '@/context/AuthContext';
@@ -26,6 +26,8 @@ import {
   X,
   Check,
   ChevronRight,
+  ChevronLeft,
+  ChevronDown,
   Lock,
 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -82,13 +84,16 @@ export function Evento() {
   const canDownloadEvento = !activeSharedMeta || activeSharedMeta.permissions.downloadNotes === true;
   const canCopyEvento = !activeSharedMeta || activeSharedMeta.permissions.copyNotes === true;
 
-  const [mode, setMode] = useState<'view' | 'add'>('view');
+  // Separate sub-section for View Evento (landing shows the two buttons; View Evento opens subject list)
+  const [inViewSection, setInViewSection] = useState(false);
   const [eventoData, setEventoData] = useState<EventoStore>({});
   const [loaded, setLoaded] = useState(false);
 
   // Add Evento bottom sheet (~70% screen)
   const [addSheetOpen, setAddSheetOpen] = useState(false);
   const [selectedSubjectId, setSelectedSubjectId] = useState<string>('');
+  const [subjectDropdownOpen, setSubjectDropdownOpen] = useState(false);
+  const subjectDropdownRef = useRef<HTMLDivElement>(null);
   const [yearInput, setYearInput] = useState<string>('');
   const [eventText, setEventText] = useState<string>('');
   const [saving, setSaving] = useState(false);
@@ -99,12 +104,28 @@ export function Evento() {
   const [copied, setCopied] = useState(false);
   const [editingItem, setEditingItem] = useState<{ year: string; id: string; text: string } | null>(null);
 
-  useBackHandler(addSheetOpen, () => setAddSheetOpen(false));
+  useBackHandler(subjectDropdownOpen, () => setSubjectDropdownOpen(false));
+  useBackHandler(addSheetOpen && !subjectDropdownOpen, () => setAddSheetOpen(false));
+  useBackHandler(!!editingItem, () => setEditingItem(null));
   useBackHandler(!!viewSubjectId && !editingItem && !addSheetOpen, () => {
     setViewSubjectId(null);
     setSearchQuery('');
   });
-  useBackHandler(!!editingItem, () => setEditingItem(null));
+  useBackHandler(inViewSection && !viewSubjectId && !addSheetOpen, () => {
+    setInViewSection(false);
+  });
+
+  // Close custom subject dropdown on outside click
+  useEffect(() => {
+    if (!subjectDropdownOpen) return;
+    const handleOutside = (e: MouseEvent) => {
+      if (subjectDropdownRef.current && !subjectDropdownRef.current.contains(e.target as Node)) {
+        setSubjectDropdownOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutside);
+    return () => document.removeEventListener('mousedown', handleOutside);
+  }, [subjectDropdownOpen]);
 
   const email = user?.email ?? '';
 
@@ -151,6 +172,7 @@ export function Evento() {
       return;
     }
     setSelectedSubjectId(preselectSubjectId || viewSubjectId || subjects[0]?.id || '');
+    setSubjectDropdownOpen(false);
     setYearInput('');
     setEventText('');
     setAddSheetOpen(true);
@@ -246,6 +268,11 @@ export function Evento() {
   const viewedSubject = useMemo(
     () => subjects.find(s => s.id === viewSubjectId) ?? null,
     [subjects, viewSubjectId],
+  );
+
+  const selectedSubjectObj = useMemo(
+    () => subjects.find(s => s.id === selectedSubjectId) ?? null,
+    [subjects, selectedSubjectId],
   );
 
   // Sorted descending by year (e.g. 2020 above 2018)
@@ -357,127 +384,174 @@ export function Evento() {
     exportHtmlToPdf(html, `${viewedSubject.title} Evento`);
   };
 
+  const totalEventsCount = useMemo(
+    () =>
+      Object.values(eventoData).reduce(
+        (acc, subjMap) =>
+          acc + Object.values(subjMap).reduce((s, list) => s + list.length, 0),
+        0,
+      ),
+    [eventoData],
+  );
+
   return (
     <Layout>
       <div className="min-h-[100dvh] pb-24">
-        {/* Header */}
-        <div className="sticky top-0 z-20 gradient-header px-5 pt-4 pb-4 shadow-lg">
+        {/* Opaque Gradient Header — readable in both Light and Dark mode */}
+        <div className="sticky top-0 z-20 bg-gradient-to-r from-indigo-600 via-violet-600 to-purple-600 px-5 pt-4 pb-4 shadow-lg">
           <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
-              <div className="w-10 h-10 rounded-2xl bg-white/15 backdrop-blur-sm border border-white/25 flex items-center justify-center shrink-0">
-                <CalendarClock size={20} className="text-white" />
-              </div>
+              {inViewSection ? (
+                <button
+                  type="button"
+                  onClick={() => setInViewSection(false)}
+                  aria-label={isBn ? 'পেছনে যান' : 'Back'}
+                  className="w-10 h-10 rounded-2xl bg-white/20 hover:bg-white/30 border border-white/25 flex items-center justify-center shrink-0 text-white transition-colors"
+                >
+                  <ChevronLeft size={20} />
+                </button>
+              ) : (
+                <div className="w-10 h-10 rounded-2xl bg-white/20 border border-white/25 flex items-center justify-center shrink-0">
+                  <CalendarClock size={20} className="text-white" />
+                </div>
+              )}
               <div className="min-w-0">
-                <h1 className="text-xl font-bold text-white leading-tight truncate">Evento</h1>
-                <p className="text-xs text-white/80 truncate">
-                  {isBn ? 'সাল ভিত্তিক গুরুত্বপূর্ণ ঘটনাবলি' : 'Subject-wise timeline of key events'}
+                <h1 className="text-xl font-bold text-white leading-tight truncate">
+                  {inViewSection ? 'View Evento' : 'Evento'}
+                </h1>
+                <p className="text-xs text-white/85 truncate">
+                  {inViewSection
+                    ? isBn
+                      ? 'যেকোনো সাবজেক্টে ক্লিক করে ইভেন্ট দেখুন'
+                      : 'Select a subject to open its A4 event sheet'
+                    : isBn
+                      ? 'সাল ভিত্তিক গুরুত্বপূর্ণ ঘটনাবলি'
+                      : 'Subject-wise timeline of key events'}
                 </p>
               </div>
             </div>
             {!canEditEvento && (
-              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white/15 text-white text-[11px] font-semibold">
+              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white/20 text-white text-[11px] font-semibold shrink-0">
                 <Lock size={11} />
                 {isBn ? 'শুধু দেখা' : 'Read only'}
               </span>
             )}
           </div>
+        </div>
 
-          {/* Two primary options: View Evento & Add Evento */}
-          <div className="grid grid-cols-2 gap-2.5 mt-4">
-            <button
+        {/* Main View: either Landing (2 options) OR View Evento (Subject cards) */}
+        {!inViewSection ? (
+          <div className="px-4 pt-6 space-y-4 max-w-lg mx-auto">
+            <motion.button
               type="button"
-              onClick={() => setMode('view')}
-              className={cn(
-                'flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-sm font-bold transition-all',
-                mode === 'view'
-                  ? 'bg-white text-indigo-700 shadow-md'
-                  : 'bg-white/15 text-white hover:bg-white/25 border border-white/20',
-              )}
+              whileTap={{ scale: 0.985 }}
+              onClick={() => setInViewSection(true)}
+              className="w-full text-left rounded-2xl border border-indigo-200 dark:border-indigo-500/30 bg-gradient-to-r from-indigo-50 via-purple-50 to-sky-50 dark:from-indigo-950/60 dark:via-purple-950/50 dark:to-slate-900 p-5 shadow-sm hover:shadow-md transition-all flex items-center justify-between gap-4"
             >
-              <Eye size={16} />
-              <span>View Evento</span>
-            </button>
-            <button
+              <div className="flex items-center gap-4 min-w-0">
+                <div className="w-12 h-12 rounded-2xl bg-indigo-600 text-white flex items-center justify-center shadow-md shrink-0">
+                  <Eye size={22} />
+                </div>
+                <div className="min-w-0">
+                  <h2 className="text-base font-bold text-foreground">View Evento</h2>
+                  <p className="text-xs text-muted-foreground mt-0.5">
+                    {isBn
+                      ? `সাবজেক্ট অনুযায়ী A4 টেবিল দেখুন (${totalEventsCount}টি ইভেন্ট)`
+                      : `Browse subject A4 timeline sheets (${totalEventsCount} events)`}
+                  </p>
+                </div>
+              </div>
+              <ChevronRight size={20} className="text-indigo-500 shrink-0" />
+            </motion.button>
+
+            <motion.button
               type="button"
-              onClick={() => {
-                setMode('add');
-                openAddSheet();
-              }}
+              whileTap={canEditEvento ? { scale: 0.985 } : undefined}
+              onClick={() => openAddSheet()}
               disabled={!canEditEvento}
               className={cn(
-                'flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-sm font-bold transition-all',
-                !canEditEvento
-                  ? 'bg-white/10 text-white/40 cursor-not-allowed'
-                  : mode === 'add' && addSheetOpen
-                    ? 'bg-white text-indigo-700 shadow-md'
-                    : 'bg-white/15 text-white hover:bg-white/25 border border-white/20',
+                'w-full text-left rounded-2xl border p-5 shadow-sm transition-all flex items-center justify-between gap-4',
+                canEditEvento
+                  ? 'border-emerald-200 dark:border-emerald-500/30 bg-gradient-to-r from-emerald-50 via-teal-50 to-cyan-50 dark:from-emerald-950/50 dark:via-teal-950/40 dark:to-slate-900 hover:shadow-md'
+                  : 'border-border bg-secondary/40 opacity-60 cursor-not-allowed',
               )}
             >
-              <Plus size={16} />
-              <span>Add Evento</span>
-            </button>
+              <div className="flex items-center gap-4 min-w-0">
+                <div className="w-12 h-12 rounded-2xl bg-emerald-600 text-white flex items-center justify-center shadow-md shrink-0">
+                  <Plus size={22} />
+                </div>
+                <div className="min-w-0">
+                  <h2 className="text-base font-bold text-foreground">Add Evento</h2>
+                  <p className="text-xs text-muted-foreground mt-0.5">
+                    {isBn
+                      ? 'সাবজেক্ট ও সাল দিয়ে নতুন ঘটনা যোগ করুন'
+                      : 'Add a new year-wise event under a subject'}
+                  </p>
+                </div>
+              </div>
+              <ChevronRight size={20} className="text-emerald-500 shrink-0" />
+            </motion.button>
           </div>
-        </div>
+        ) : (
+          <div className="px-4 pt-4 space-y-3 max-w-2xl mx-auto">
+            {subjects.length === 0 ? (
+              <div className="text-center py-16 px-4 text-muted-foreground">
+                <BookOpen size={44} className="mx-auto mb-3 opacity-35" />
+                <p className="font-semibold text-base">
+                  {isBn ? 'কোনো সাবজেক্ট পাওয়া যায়নি' : 'No subjects found'}
+                </p>
+                <p className="text-xs mt-1">
+                  {isBn
+                    ? 'প্রথমে Subjects সেকশনে সাবজেক্ট যোগ করুন।'
+                    : 'Add subjects in the Subjects section first.'}
+                </p>
+              </div>
+            ) : (
+              subjects.map((subj, idx) => {
+                const subjMap = eventoData[subj.id] ?? {};
+                const yearCount = Object.keys(subjMap).filter(y => (subjMap[y]?.length ?? 0) > 0).length;
+                const eventCount = Object.values(subjMap).reduce((sum, list) => sum + list.length, 0);
+                const accent = CARD_ACCENTS[idx % CARD_ACCENTS.length];
 
-        {/* Subject Cards List */}
-        <div className="px-4 pt-4 space-y-3 max-w-2xl mx-auto">
-          {subjects.length === 0 ? (
-            <div className="text-center py-16 px-4 text-muted-foreground">
-              <BookOpen size={44} className="mx-auto mb-3 opacity-35" />
-              <p className="font-semibold text-base">
-                {isBn ? 'কোনো সাবজেক্ট পাওয়া যায়নি' : 'No subjects found'}
-              </p>
-              <p className="text-xs mt-1">
-                {isBn
-                  ? 'প্রথমে Subjects সেকশনে সাবজেক্ট যোগ করুন।'
-                  : 'Add subjects in the Subjects section first.'}
-              </p>
-            </div>
-          ) : (
-            subjects.map((subj, idx) => {
-              const subjMap = eventoData[subj.id] ?? {};
-              const yearCount = Object.keys(subjMap).filter(y => (subjMap[y]?.length ?? 0) > 0).length;
-              const eventCount = Object.values(subjMap).reduce((sum, list) => sum + list.length, 0);
-              const accent = CARD_ACCENTS[idx % CARD_ACCENTS.length];
-
-              return (
-                <motion.button
-                  key={subj.id}
-                  type="button"
-                  whileTap={{ scale: 0.985 }}
-                  onClick={() => {
-                    setViewSubjectId(subj.id);
-                    setSearchQuery('');
-                    setEditingItem(null);
-                  }}
-                  className={cn(
-                    'w-full text-left bg-gradient-to-r border rounded-2xl p-4 shadow-sm hover:shadow-md transition-all flex items-center justify-between gap-3',
-                    accent,
-                  )}
-                >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <div className="w-10 h-10 rounded-xl bg-white/70 dark:bg-white/10 flex items-center justify-center shrink-0">
-                      <CalendarClock size={18} className="text-primary" />
+                return (
+                  <motion.button
+                    key={subj.id}
+                    type="button"
+                    whileTap={{ scale: 0.985 }}
+                    onClick={() => {
+                      setViewSubjectId(subj.id);
+                      setSearchQuery('');
+                      setEditingItem(null);
+                    }}
+                    className={cn(
+                      'w-full text-left bg-gradient-to-r border rounded-2xl p-4 shadow-sm hover:shadow-md transition-all flex items-center justify-between gap-3',
+                      accent,
+                    )}
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="w-10 h-10 rounded-xl bg-white/70 dark:bg-white/10 flex items-center justify-center shrink-0">
+                        <CalendarClock size={18} className="text-primary" />
+                      </div>
+                      <div className="min-w-0">
+                        <h3 className="font-bold text-foreground text-base truncate">{subj.title}</h3>
+                        <p className="text-xs text-muted-foreground mt-0.5">
+                          {loaded
+                            ? isBn
+                              ? `${yearCount}টি সাল • ${eventCount}টি ইভেন্ট`
+                              : `${yearCount} ${yearCount === 1 ? 'year' : 'years'} • ${eventCount} ${eventCount === 1 ? 'event' : 'events'}`
+                            : isBn
+                              ? 'লোড হচ্ছে...'
+                              : 'Loading...'}
+                        </p>
+                      </div>
                     </div>
-                    <div className="min-w-0">
-                      <h3 className="font-bold text-foreground text-base truncate">{subj.title}</h3>
-                      <p className="text-xs text-muted-foreground mt-0.5">
-                        {loaded
-                          ? isBn
-                            ? `${yearCount}টি সাল • ${eventCount}টি ইভেন্ট`
-                            : `${yearCount} ${yearCount === 1 ? 'year' : 'years'} • ${eventCount} ${eventCount === 1 ? 'event' : 'events'}`
-                          : isBn
-                            ? 'লোড হচ্ছে...'
-                            : 'Loading...'}
-                      </p>
-                    </div>
-                  </div>
-                  <ChevronRight size={18} className="text-muted-foreground shrink-0" />
-                </motion.button>
-              );
-            })
-          )}
-        </div>
+                    <ChevronRight size={18} className="text-muted-foreground shrink-0" />
+                  </motion.button>
+                );
+              })
+            )}
+          </div>
+        )}
       </div>
 
       {/* ── View Evento A4 Page Modal ── */}
@@ -756,25 +830,75 @@ export function Evento() {
                 </div>
 
                 <div className="flex-1 overflow-y-auto p-5 flex flex-col gap-4">
-                  {/* Top Row: Select Subject & Year side by side */}
+                  {/* Top Row: Custom Select Subject & Year side by side */}
                   <div className="grid grid-cols-12 gap-3 shrink-0">
-                    <div className="col-span-7">
+                    <div className="col-span-7 relative" ref={subjectDropdownRef}>
                       <label className="block text-xs font-semibold text-muted-foreground mb-1.5">
                         {isBn ? 'সাবজেক্ট সিলেক্ট করুন' : 'Select Subject'}
                       </label>
-                      <select
-                        value={selectedSubjectId}
-                        onChange={e => setSelectedSubjectId(e.target.value)}
-                        className="w-full h-11 px-3 rounded-xl border border-border bg-background text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/40"
+                      <button
+                        type="button"
+                        onClick={() => setSubjectDropdownOpen(o => !o)}
+                        className="w-full h-11 px-3.5 rounded-xl border border-border bg-background text-sm text-foreground flex items-center justify-between gap-2 focus:outline-none focus:ring-2 focus:ring-primary/40 hover:border-primary/50 transition-colors"
                       >
-                        <option value="">{isBn ? '-- সিলেক্ট --' : '-- Select --'}</option>
-                        {subjects.map(s => (
-                          <option key={s.id} value={s.id}>
-                            {s.title}
-                          </option>
-                        ))}
-                      </select>
+                        <span className={cn('truncate', !selectedSubjectObj && 'text-muted-foreground')}>
+                          {selectedSubjectObj
+                            ? selectedSubjectObj.title
+                            : isBn
+                              ? '-- সিলেক্ট --'
+                              : '-- Select --'}
+                        </span>
+                        <ChevronDown
+                          size={16}
+                          className={cn(
+                            'text-muted-foreground shrink-0 transition-transform duration-200',
+                            subjectDropdownOpen && 'rotate-180 text-primary',
+                          )}
+                        />
+                      </button>
+
+                      <AnimatePresence>
+                        {subjectDropdownOpen && (
+                          <motion.div
+                            initial={{ opacity: 0, y: -4 }}
+                            animate={{ opacity: 1, y: 0 }}
+                            exit={{ opacity: 0, y: -4 }}
+                            transition={{ duration: 0.15 }}
+                            className="absolute left-0 right-0 mt-1.5 z-30 rounded-xl border border-border bg-card shadow-xl max-h-52 overflow-y-auto py-1"
+                          >
+                            {subjects.length === 0 ? (
+                              <div className="px-3.5 py-2.5 text-xs text-muted-foreground">
+                                {isBn ? 'কোনো সাবজেক্ট নেই' : 'No subjects'}
+                              </div>
+                            ) : (
+                              subjects.map(s => {
+                                const isSel = s.id === selectedSubjectId;
+                                return (
+                                  <button
+                                    key={s.id}
+                                    type="button"
+                                    onClick={() => {
+                                      setSelectedSubjectId(s.id);
+                                      setSubjectDropdownOpen(false);
+                                    }}
+                                    className={cn(
+                                      'w-full px-3.5 py-2.5 text-left text-sm flex items-center justify-between gap-2 transition-colors',
+                                      isSel
+                                        ? 'bg-primary/10 text-primary font-semibold'
+                                        : 'text-foreground hover:bg-secondary/70',
+                                    )}
+                                  >
+                                    <span className="truncate">{s.title}</span>
+                                    {isSel && <Check size={14} className="shrink-0 text-primary" />}
+                                  </button>
+                                );
+                              })
+                            )}
+                          </motion.div>
+                        )}
+                      </AnimatePresence>
                     </div>
+
                     <div className="col-span-5">
                       <label className="block text-xs font-semibold text-muted-foreground mb-1.5">
                         {isBn ? 'সাল (Year)' : 'Year'}
@@ -786,7 +910,7 @@ export function Evento() {
                         value={yearInput}
                         onChange={e => setYearInput(e.target.value.replace(/[^0-9]/g, ''))}
                         placeholder="1947"
-                        className="w-full h-11 px-3 rounded-xl border border-border bg-background text-sm text-foreground font-semibold focus:outline-none focus:ring-2 focus:ring-primary/40"
+                        className="w-full h-11 px-3.5 rounded-xl border border-border bg-background text-sm text-foreground font-semibold focus:outline-none focus:ring-2 focus:ring-primary/40"
                       />
                     </div>
                   </div>

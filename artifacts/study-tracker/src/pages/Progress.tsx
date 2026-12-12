@@ -283,7 +283,7 @@ function NoteSearchModal({ isOpen, onClose }: { isOpen: boolean; onClose: () => 
 }
 
 // ─── Overall Notes Component ─────────────────────────────────────────────────
-function OverallNotesCard() {
+function OverallNotesCard({ embedded = false }: { embedded?: boolean }) {
   const { overallNote, setOverallNote } = useStudy();
   const { t } = useLang();
   const { user } = useAuth();
@@ -324,19 +324,24 @@ function OverallNotesCard() {
     <>
       <ScrollReveal
         onClick={openModal}
-        className="bg-card border border-border/60 rounded-2xl p-4 mb-6 shadow-sm cursor-pointer hover:shadow-md hover:border-indigo-300/60 transition-all group"
+        className={cn(
+          'rounded-2xl p-3.5 sm:p-4 cursor-pointer transition-all group border',
+          'bg-gradient-to-r from-indigo-50/95 via-violet-50/85 to-purple-50/80 dark:from-indigo-950/55 dark:via-violet-950/45 dark:to-purple-950/35',
+          'border-indigo-200/80 dark:border-indigo-500/30 hover:border-indigo-400/70 dark:hover:border-indigo-400/60 hover:shadow-sm',
+          !embedded && 'mb-6 shadow-sm',
+        )}
       >
         <div className="flex items-center gap-3">
-          <div className="w-9 h-9 rounded-xl bg-indigo-500/10 flex items-center justify-center shrink-0 group-hover:bg-indigo-500/20 transition-colors">
-            <NotebookPen size={17} className="text-indigo-600" />
+          <div className="w-9 h-9 rounded-full bg-indigo-500/15 dark:bg-indigo-400/20 flex items-center justify-center shrink-0 group-hover:bg-indigo-500/25 transition-colors">
+            <NotebookPen size={17} className="text-indigo-600 dark:text-indigo-400" />
           </div>
           <div className="flex-1 min-w-0">
-            <p className="text-xs font-semibold text-indigo-600/80 tracking-wide mb-0.5">{t('overallNotes')}</p>
+            <p className="text-xs font-semibold text-indigo-600 dark:text-indigo-400 tracking-wide mb-0.5">{t('overallNotes')}</p>
             {!hasNote && (
-              <p className="text-sm text-muted-foreground italic">{t('overallNotePlaceholder')}</p>
+              <p className="text-sm text-muted-foreground italic truncate">{t('overallNotePlaceholder')}</p>
             )}
           </div>
-          <div className="shrink-0 text-muted-foreground group-hover:text-indigo-500 transition-colors">
+          <div className="shrink-0 text-indigo-500/70 dark:text-indigo-400/70 group-hover:text-indigo-600 dark:group-hover:text-indigo-300 transition-colors">
             <Pencil size={15} />
           </div>
         </div>
@@ -835,37 +840,39 @@ export function Progress() {
         </div>
         </ScrollReveal>
 
-        {/* Overall Notes Card */}
-        <OverallNotesCard />
+        {/* Overall Notes & Subject Stats Container Card */}
+        <ScrollReveal className="bg-card rounded-3xl p-4 sm:p-5 shadow-md border border-border/50 mb-6 space-y-3.5">
+          <div className="grid grid-cols-2 gap-3">
+            <div className="rounded-2xl p-3.5 sm:p-4 border border-indigo-200/80 dark:border-indigo-500/30 bg-gradient-to-br from-indigo-50/95 via-blue-50/80 to-sky-50/80 dark:from-indigo-950/55 dark:via-blue-950/40 dark:to-sky-950/30 flex flex-col justify-center">
+              <div className="flex items-center gap-2.5 mb-2">
+                <div className="text-indigo-600 dark:text-indigo-400 bg-indigo-500/15 dark:bg-indigo-400/20 w-9 h-9 rounded-full flex items-center justify-center shrink-0">
+                  <ShieldCheck size={18} />
+                </div>
+                <motion.p
+                  key={completedSubjects}
+                  initial={{ scale: 0.7, opacity: 0 }}
+                  animate={{ scale: 1, opacity: 1 }}
+                  className="text-3xl font-bold text-foreground"
+                >
+                  {completedSubjects}
+                </motion.p>
+              </div>
+              <p className="text-[11px] sm:text-xs font-semibold text-muted-foreground tracking-normal whitespace-nowrap">{t('completed')} {t('subjects')}</p>
+            </div>
 
-        {/* Stats Grid */}
-        <div className="grid grid-cols-2 gap-4 mb-6">
-          <ScrollReveal className="bg-card p-4 rounded-2xl border border-border/50 shadow-sm flex flex-col justify-center">
-            <div className="flex items-center gap-2.5 mb-2">
-              <div className="text-primary bg-primary/10 w-9 h-9 rounded-full flex items-center justify-center shrink-0">
-                <ShieldCheck size={18} />
+            <div className="rounded-2xl p-3.5 sm:p-4 border border-emerald-200/80 dark:border-emerald-500/30 bg-gradient-to-br from-emerald-50/95 via-teal-50/80 to-cyan-50/80 dark:from-emerald-950/55 dark:via-teal-950/40 dark:to-cyan-950/30 flex flex-col justify-center">
+              <div className="flex items-center gap-2.5 mb-2">
+                <div className="text-emerald-600 dark:text-emerald-400 bg-emerald-500/15 dark:bg-emerald-400/20 w-9 h-9 rounded-full flex items-center justify-center shrink-0">
+                  <BookOpen size={18} />
+                </div>
+                <p className="text-3xl font-bold text-foreground">{subjects.length}</p>
               </div>
-              <motion.p
-                key={completedSubjects}
-                initial={{ scale: 0.7, opacity: 0 }}
-                animate={{ scale: 1, opacity: 1 }}
-                className="text-3xl font-bold text-foreground"
-              >
-                {completedSubjects}
-              </motion.p>
+              <p className="text-[11px] sm:text-xs font-semibold text-muted-foreground tracking-normal whitespace-nowrap">{t('activeSubjects')}</p>
             </div>
-            <p className="text-[11px] sm:text-xs font-semibold text-muted-foreground tracking-normal whitespace-nowrap">{t('completed')} {t('subjects')}</p>
-          </ScrollReveal>
-          <ScrollReveal className="bg-card p-4 rounded-2xl border border-border/50 shadow-sm flex flex-col justify-center">
-            <div className="flex items-center gap-2.5 mb-2">
-              <div className="text-green-500 bg-green-500/10 w-9 h-9 rounded-full flex items-center justify-center shrink-0">
-                <BookOpen size={18} />
-              </div>
-              <p className="text-3xl font-bold text-foreground">{subjects.length}</p>
-            </div>
-            <p className="text-[11px] sm:text-xs font-semibold text-muted-foreground tracking-normal whitespace-nowrap">{t('activeSubjects')}</p>
-          </ScrollReveal>
-        </div>
+          </div>
+
+          <OverallNotesCard embedded />
+        </ScrollReveal>
 
         {/* Study Activity Chart */}
         <ScrollReveal className="mb-0">

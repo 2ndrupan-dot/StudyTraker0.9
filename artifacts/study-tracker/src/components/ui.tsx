@@ -1,4 +1,5 @@
 import React from 'react';
+import { createPortal } from 'react-dom';
 import { cn } from '@/lib/utils';
 import { motion, AnimatePresence } from 'framer-motion';
 import { X, Maximize2, Minimize2, Pencil, Eye, FileText, ExternalLink, StickyNote, ChevronRight, FileDown, Search, ChevronUp, ChevronDown, Copy, CheckCheck } from 'lucide-react';
@@ -848,7 +849,7 @@ export const NoteEditorModal = ({
     </div>
   );
 
-  return (
+  return createPortal(
     <>
       <AnimatePresence>
         {isOpen && (
@@ -1064,7 +1065,8 @@ export const NoteEditorModal = ({
           saveLabel="Save"
         />
       )}
-    </>
+    </>,
+    document.body,
   );
 };
 

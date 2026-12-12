@@ -30,6 +30,8 @@ import {
   ChevronLeft,
   ChevronDown,
   Lock,
+  User as UserIcon,
+  Sparkles,
 } from 'lucide-react';
 import { toast } from 'sonner';
 
@@ -648,26 +650,30 @@ export function Evento() {
   return (
     <Layout>
       <div className="pb-6">
-        {/* Opaque Gradient Header — readable in both Light and Dark mode */}
-        <div className="sticky top-0 z-20 bg-gradient-to-r from-indigo-600 via-violet-600 to-purple-600 px-5 pt-4 pb-4 shadow-lg">
-          <div className="flex items-center justify-between gap-3">
+        {/* Opaque Gradient Header + Tabs matching Test section style */}
+        <div
+          className="sticky top-0 z-20 relative overflow-hidden rounded-b-2xl shadow-lg"
+          style={{ background: 'linear-gradient(135deg, hsl(243 88% 52%) 0%, hsl(283 80% 52%) 50%, hsl(313 80% 52%) 100%)' }}
+        >
+          <div className="absolute top-[-20px] right-[-20px] w-36 h-36 rounded-full bg-white/10 blur-2xl pointer-events-none" />
+          <div className="relative px-3 sm:px-5 pt-5 pb-4 flex items-center justify-between gap-2">
             <div className="flex items-center gap-3 min-w-0">
               {inViewSection ? (
                 <button
                   type="button"
                   onClick={() => setInViewSection(false)}
                   aria-label={isBn ? 'পেছনে যান' : 'Back'}
-                  className="w-10 h-10 rounded-2xl bg-white/20 hover:bg-white/30 border border-white/25 flex items-center justify-center shrink-0 text-white transition-colors"
+                  className="w-11 h-11 rounded-2xl bg-white/20 backdrop-blur-sm flex items-center justify-center border border-white/30 shadow-lg shrink-0 hover:bg-white/30 transition-colors active:scale-95 text-white"
                 >
-                  <ChevronLeft size={20} />
+                  <ChevronLeft size={22} />
                 </button>
               ) : (
-                <div className="w-10 h-10 rounded-2xl bg-white/20 border border-white/25 flex items-center justify-center shrink-0">
-                  <CalendarClock size={20} className="text-white" />
+                <div className="w-11 h-11 rounded-2xl bg-white/20 backdrop-blur-sm flex items-center justify-center border border-white/30 shadow-lg shrink-0">
+                  <CalendarClock size={22} className="text-white" strokeWidth={2.2} />
                 </div>
               )}
               <div className="min-w-0">
-                <h1 className="text-xl font-bold text-white leading-tight truncate">
+                <h1 className="text-2xl font-bold text-white leading-tight truncate" style={{ textShadow: '0 1px 8px rgba(0,0,0,0.25)' }}>
                   {inViewSection ? 'View Evento' : 'Evento'}
                 </h1>
                 <p className="text-xs text-white/85 truncate">
@@ -688,11 +694,9 @@ export function Evento() {
               </span>
             )}
           </div>
-        </div>
 
-        {/* Section Tabs: Personal Evento, Course Evento (Admin / Shared Course), Extra Evento */}
-        <div className="px-4 pt-4 max-w-2xl mx-auto">
-          <div className="flex items-center gap-1.5 p-1 rounded-2xl bg-secondary/70 border border-border/60">
+          {/* Section Tabs inside gradient header: Personal Evento, Course Evento, Extra Evento */}
+          <div className="relative px-3 pb-3 flex gap-1">
             <button
               type="button"
               onClick={() => {
@@ -700,13 +704,14 @@ export function Evento() {
                 setEditingItem(null);
               }}
               className={cn(
-                'flex-1 py-2 px-2.5 rounded-xl text-xs sm:text-sm font-semibold transition-all truncate',
+                'flex-1 min-w-0 flex items-center justify-center gap-1 px-2 py-1.5 rounded-xl text-xs font-bold transition-all',
                 activeTab === 'personal'
-                  ? 'bg-primary text-primary-foreground shadow-sm'
-                  : 'text-muted-foreground hover:text-foreground',
+                  ? 'bg-white text-purple-700 shadow-md'
+                  : 'bg-white/15 text-white/85 hover:bg-white/25',
               )}
             >
-              {isBn ? 'Personal Evento' : 'Personal Evento'}
+              <UserIcon size={11} className="shrink-0" />
+              <span className="whitespace-nowrap truncate">Personal Evento</span>
             </button>
             {canViewCourseEvento && (
               <button
@@ -716,13 +721,14 @@ export function Evento() {
                   setEditingItem(null);
                 }}
                 className={cn(
-                  'flex-1 py-2 px-2.5 rounded-xl text-xs sm:text-sm font-semibold transition-all truncate',
+                  'flex-1 min-w-0 flex items-center justify-center gap-1 px-2 py-1.5 rounded-xl text-xs font-bold transition-all',
                   activeTab === 'course'
-                    ? 'bg-primary text-primary-foreground shadow-sm'
-                    : 'text-muted-foreground hover:text-foreground',
+                    ? 'bg-white text-purple-700 shadow-md'
+                    : 'bg-white/15 text-white/85 hover:bg-white/25',
                 )}
               >
-                {isBn ? 'Course Evento' : 'Course Evento'}
+                <BookOpen size={11} className="shrink-0" />
+                <span className="whitespace-nowrap truncate">Course Evento</span>
               </button>
             )}
             <button
@@ -732,13 +738,14 @@ export function Evento() {
                 setEditingItem(null);
               }}
               className={cn(
-                'flex-1 py-2 px-2.5 rounded-xl text-xs sm:text-sm font-semibold transition-all truncate',
+                'flex-1 min-w-0 flex items-center justify-center gap-1 px-2 py-1.5 rounded-xl text-xs font-bold transition-all',
                 activeTab === 'extra'
-                  ? 'bg-primary text-primary-foreground shadow-sm'
-                  : 'text-muted-foreground hover:text-foreground',
+                  ? 'bg-white text-purple-700 shadow-md'
+                  : 'bg-white/15 text-white/85 hover:bg-white/25',
               )}
             >
-              {isBn ? 'Extra Evento' : 'Extra Evento'}
+              <Sparkles size={11} className="shrink-0" />
+              <span className="whitespace-nowrap truncate">Extra Evento</span>
             </button>
           </div>
         </div>

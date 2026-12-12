@@ -20,6 +20,7 @@ import {
   Search,
   FileDown,
   Copy,
+  ClipboardPaste,
   CheckCheck,
   Pencil,
   Trash2,
@@ -82,7 +83,9 @@ export function Evento() {
   const canEditEvento = !activeSharedMeta || activeSharedMeta.permissions.editNotes === true;
   const canDeleteEvento = !activeSharedMeta || activeSharedMeta.permissions.deleteNotes === true;
   const canDownloadEvento = !activeSharedMeta || activeSharedMeta.permissions.downloadNotes === true;
-  const canCopyEvento = !activeSharedMeta || activeSharedMeta.permissions.copyNotes === true;
+  // Only Admin can copy or paste Evento data
+  const canCopyEvento = isAdmin;
+  const canPasteEvento = isAdmin;
 
   // Separate sub-section for View Evento (landing shows the two buttons; View Evento opens subject list)
   const [inViewSection, setInViewSection] = useState(false);
@@ -171,7 +174,7 @@ export function Evento() {
       toast.error(isBn ? 'আপনার ইভেন্ট যোগ করার অনুমতি নেই' : 'You do not have permission to add events');
       return;
     }
-    setSelectedSubjectId(preselectSubjectId || viewSubjectId || subjects[0]?.id || '');
+    setSelectedSubjectId(preselectSubjectId ?? viewSubjectId ?? '');
     setSubjectDropdownOpen(false);
     setYearInput('');
     setEventText('');
@@ -292,6 +295,8 @@ export function Evento() {
       .sort((a, b) => b.yearNum - a.yearNum);
   }, [viewSubjectId, eventoData, searchQuery]);
 
+  const EVENTO_CLIPBOARD_KEY = '@study_evento_clipboard_v1';
+
   const handleCopyAll = async () => {
     if (!canCopyEvento || !viewedSubject) return;
     const lines: string[] = [`${viewedSubject.title} — Evento`, ''];
@@ -302,14 +307,150 @@ export function Evento() {
       });
       lines.push('');
     }
+    const payload = {
+      sourceTitle: viewedSubject.title,
+      copiedAt: Date.now(),
+      groups: sortedYearGroups.map(g => ({
+        year: g.year,
+        events: g.events.map(ev => ev.text),
+      })),
+    };
+    try {
+      localStorage.setItem(EVENTO_CLIPBOARD_KEY, JSON.stringify(payload));
+    } catch { /* ignore storage quota */ }
     try {
       await navigator.clipboard.writeText(lines.join('\n').trim());
       setCopied(true);
       setTimeout(() => setCopied(false), 1800);
       toast.success(isBn ? 'কপি করা হয়েছে' : 'Copied to clipboard');
     } catch {
-      toast.error(isBn ? 'কপি করা যায়নি' : 'Copy failed');
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1800);
+      toast.success(isBn ? 'কপি করা হয়েছে' : 'Copied');
     }
+  };
+
+  const parseEventoTextGroups = (raw: string): Array<{ year: string; events: string[] }> | null => {
+    const lines = raw.split(/\r?\n/);
+    const groups: Array<{ year: string; events: string[] }> = [];
+    let currentYear: string | null = null;
+    let currentEvents: string[] = [];
+
+    for (const line of lines) {
+      const yearMatch = line.trim().match(/^\[(\d{1,4})\]$/);
+      if (yearMatch) {
+        if (currentYear && currentEvents.length > 0) {
+          groups.push({ year: currentYear, events: currentEvents });
+        }
+        currentYear = yearMatch[1];
+        currentEvents = [];
+        continue;
+      }
+      if (currentYear) {
+        const itemMatch = line.match(/^\d+\.\s+(.*)$/);
+        if (itemMatch) {
+          currentEvents.push(itemMatch[1]);
+        } else if (line.trim() && currentEvents.length > 0) {
+          currentEvents[currentEvents.length - 1] += '\n' + line;
+        }
+      }
+    }
+    if (currentYear && currentEvents.length > 0) {
+      groups.push({ year: currentYear, events: currentEvents });
+    }
+    return groups.length > 0 ? groups : null;
+  };
+
+  const handlePasteEvento = async () => {
+    if (!canPasteEvento) return;
+
+    let clipText = '';
+    try {
+      if (navigator.clipboard?.readText) {
+        clipText = (await navigator.clipboard.readText()).trim();
+      }
+    } catch { /* clipboard read may be blocked in WebView; fallback to localStorage */ }
+
+    let structuredGroups = clipText ? parseEventoTextGroups(clipText) : null;
+
+    if (!structuredGroups && !clipText) {
+      try {
+        const rawLocal = localStorage.getItem(EVENTO_CLIPBOARD_KEY);
+        if (rawLocal) {
+          const parsed = JSON.parse(rawLocal) as { groups?: Array<{ year: string; events: string[] }> };
+          if (Array.isArray(parsed.groups) && parsed.groups.length > 0) {
+            structuredGroups = parsed.groups;
+          }
+        }
+      } catch { /* ignore */ }
+    }
+
+    if (structuredGroups && structuredGroups.length > 0) {
+      const totalItems = structuredGroups.reduce((s, g) => s + g.events.length, 0);
+      if (totalItems === 1) {
+        setYearInput(structuredGroups[0].year);
+        setEventText(structuredGroups[0].events[0]);
+        toast.success(isBn ? 'ইভেন্ট পেস্ট করা হয়েছে' : 'Event pasted');
+        return;
+      }
+
+      if (!selectedSubjectId) {
+        toast.error(isBn ? 'পেস্ট করার আগে একটি সাবজেক্ট সিলেক্ট করুন' : 'Please select a subject before pasting');
+        return;
+      }
+
+      setSaving(true);
+      try {
+        const existingSubject = { ...(eventoData[selectedSubjectId] ?? {}) };
+        let addedCount = 0;
+        for (const g of structuredGroups) {
+          const prevList = existingSubject[g.year] ?? [];
+          const existingTexts = new Set(prevList.map(i => i.text.trim()));
+          const newItems: EventoItem[] = [];
+          for (const txt of g.events) {
+            const clean = txt.trim();
+            if (!clean || existingTexts.has(clean)) continue;
+            existingTexts.add(clean);
+            newItems.push({
+              id: `${Date.now()}_${Math.random().toString(36).slice(2, 7)}_${addedCount}`,
+              text: clean,
+              createdAt: Date.now() + addedCount,
+            });
+            addedCount++;
+          }
+          if (newItems.length > 0) {
+            existingSubject[g.year] = [...prevList, ...newItems];
+          }
+        }
+        if (addedCount === 0) {
+          toast.info(isBn ? 'এই ইভেন্টগুলো আগে থেকেই আছে' : 'All copied events already exist in this subject');
+          return;
+        }
+        await persistEvento({
+          ...eventoData,
+          [selectedSubjectId]: existingSubject,
+        });
+        setAddSheetOpen(false);
+        setYearInput('');
+        setEventText('');
+        toast.success(
+          isBn ? `${addedCount}টি ইভেন্ট পেস্ট ও সেভ হয়েছে` : `Pasted & saved ${addedCount} events`,
+        );
+      } catch {
+        toast.error(isBn ? 'পেস্ট করতে সমস্যা হয়েছে' : 'Failed to paste events');
+      } finally {
+        setSaving(false);
+      }
+      return;
+    }
+
+    if (clipText) {
+      setEventText(prev => (prev.trim() ? `${prev}\n${clipText}` : clipText));
+      toast.success(isBn ? 'টেক্সট পেস্ট করা হয়েছে' : 'Text pasted');
+      return;
+    }
+
+    toast.error(isBn ? 'পেস্ট করার মতো কিছু কপি করা নেই' : 'Nothing copied to paste');
   };
 
   const handleDownloadPdf = () => {
@@ -396,7 +537,7 @@ export function Evento() {
 
   return (
     <Layout>
-      <div className="min-h-[100dvh] pb-24">
+      <div className="pb-6">
         {/* Opaque Gradient Header — readable in both Light and Dark mode */}
         <div className="sticky top-0 z-20 bg-gradient-to-r from-indigo-600 via-violet-600 to-purple-600 px-5 pt-4 pb-4 shadow-lg">
           <div className="flex items-center justify-between gap-3">
@@ -820,13 +961,27 @@ export function Evento() {
                     </div>
                     <h2 className="font-bold text-base text-foreground">Add Evento</h2>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => setAddSheetOpen(false)}
-                    className="p-1.5 rounded-full text-muted-foreground hover:bg-secondary"
-                  >
-                    <X size={18} />
-                  </button>
+                  <div className="flex items-center gap-2">
+                    {canPasteEvento && (
+                      <button
+                        type="button"
+                        onClick={handlePasteEvento}
+                        disabled={saving}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-primary/10 text-primary hover:bg-primary/20 text-xs font-semibold transition-colors disabled:opacity-50"
+                        title={isBn ? 'কপি করা ইভেন্ট পেস্ট করুন' : 'Paste copied events'}
+                      >
+                        <ClipboardPaste size={14} />
+                        <span>{isBn ? 'পেস্ট' : 'Paste'}</span>
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setAddSheetOpen(false)}
+                      className="p-1.5 rounded-full text-muted-foreground hover:bg-secondary"
+                    >
+                      <X size={18} />
+                    </button>
+                  </div>
                 </div>
 
                 <div className="flex-1 overflow-y-auto p-5 flex flex-col gap-4">

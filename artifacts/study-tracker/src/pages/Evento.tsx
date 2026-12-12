@@ -696,7 +696,7 @@ export function Evento() {
           </div>
 
           {/* Section Tabs inside gradient header: Personal Evento, Course Evento, Extra Evento */}
-          <div className="relative px-3 pb-3 flex gap-1">
+          <div className="relative px-2.5 sm:px-3 pb-3 flex gap-1">
             <button
               type="button"
               onClick={() => {
@@ -704,14 +704,14 @@ export function Evento() {
                 setEditingItem(null);
               }}
               className={cn(
-                'flex-1 min-w-0 flex items-center justify-center gap-1 px-2 py-1.5 rounded-xl text-xs font-bold transition-all',
+                'flex-1 min-w-0 flex items-center justify-center gap-1 px-1.5 sm:px-2 py-1.5 rounded-xl text-[10.5px] sm:text-xs font-bold transition-all',
                 activeTab === 'personal'
                   ? 'bg-white text-purple-700 shadow-md'
                   : 'bg-white/15 text-white/85 hover:bg-white/25',
               )}
             >
-              <UserIcon size={11} className="shrink-0" />
-              <span className="whitespace-nowrap truncate">Personal Evento</span>
+              <UserIcon size={10} className="shrink-0" />
+              <span className="whitespace-nowrap">Personal Evento</span>
             </button>
             {canViewCourseEvento && (
               <button
@@ -721,14 +721,14 @@ export function Evento() {
                   setEditingItem(null);
                 }}
                 className={cn(
-                  'flex-1 min-w-0 flex items-center justify-center gap-1 px-2 py-1.5 rounded-xl text-xs font-bold transition-all',
+                  'flex-1 min-w-0 flex items-center justify-center gap-1 px-1.5 sm:px-2 py-1.5 rounded-xl text-[10.5px] sm:text-xs font-bold transition-all',
                   activeTab === 'course'
                     ? 'bg-white text-purple-700 shadow-md'
                     : 'bg-white/15 text-white/85 hover:bg-white/25',
                 )}
               >
-                <BookOpen size={11} className="shrink-0" />
-                <span className="whitespace-nowrap truncate">Course Evento</span>
+                <BookOpen size={10} className="shrink-0" />
+                <span className="whitespace-nowrap">Course Evento</span>
               </button>
             )}
             <button
@@ -738,14 +738,14 @@ export function Evento() {
                 setEditingItem(null);
               }}
               className={cn(
-                'flex-1 min-w-0 flex items-center justify-center gap-1 px-2 py-1.5 rounded-xl text-xs font-bold transition-all',
+                'flex-1 min-w-0 flex items-center justify-center gap-1 px-1.5 sm:px-2 py-1.5 rounded-xl text-[10.5px] sm:text-xs font-bold transition-all',
                 activeTab === 'extra'
                   ? 'bg-white text-purple-700 shadow-md'
                   : 'bg-white/15 text-white/85 hover:bg-white/25',
               )}
             >
-              <Sparkles size={11} className="shrink-0" />
-              <span className="whitespace-nowrap truncate">Extra Evento</span>
+              <Sparkles size={10} className="shrink-0" />
+              <span className="whitespace-nowrap">Extra Evento</span>
             </button>
           </div>
         </div>

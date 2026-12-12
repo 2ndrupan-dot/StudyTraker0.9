@@ -739,21 +739,35 @@ export function Today() {
     const snap = pendingFSSnapRef.current;
     if (!snap) return;
     pendingFSSnapRef.current = null;
-    // Apply dismissed keys to filter current pending/revision state
-    if (snap.remDPKeys.length > 0) {
-      const dSet = new Set(snap.remDPKeys);
-      setPendingItems(prev => {
-        const filtered = prev.filter(p => !isPendingItemDismissed(p, dSet));
-        return filtered.length !== prev.length ? filtered : prev;
-      });
-    }
-    if (snap.remDRIds.length > 0) {
-      const dSet = new Set(snap.remDRIds);
-      setRevisions(prev => {
-        const updated = prev.map(r => !r.done && dSet.has(r.id) ? { ...r, done: true } : r);
-        return updated.some((r, i) => r !== prev[i]) ? updated : prev;
-      });
-    }
+    const dSet = new Set(snap.remDPKeys);
+    const drSet = new Set(snap.remDRIds);
+
+    setPendingItems(prev => {
+      const fsKeys = new Set(snap.remPending.map(p => p.task.key));
+      const localToKeep = prev.filter(p =>
+        !fsKeys.has(p.task.key) &&
+        !isPendingItemDismissed(p, dSet) &&
+        getPendingExpiryMs(p) > 0 &&
+        (subjects.length === 0 || !isTaskCompleted(subjects, p.task))
+      );
+      const validRem = snap.remPending.filter(p => !isPendingItemDismissed(p, dSet) && getPendingExpiryMs(p) > 0);
+      if (validRem.length === 0 && localToKeep.length === 0) return prev.length === 0 ? prev : [];
+      const merged = [...validRem, ...localToKeep];
+      if (email && activeCourseId) savePending(email, activeCourseId, merged);
+      return merged;
+    });
+
+    setRevisions(prev => {
+      const remoteMap = new Map(snap.remRevisions.map(r => [r.id, r]));
+      const merged = snap.remRevisions.map(r => (!r.done && drSet.has(r.id) ? { ...r, done: true } : r));
+      for (const localRev of prev) {
+        if (!remoteMap.has(localRev.id) && !localRev.done && !drSet.has(localRev.id)) {
+          merged.push(localRev);
+        }
+      }
+      if (email && activeCourseId) saveRevisions(email, activeCourseId, merged);
+      return merged;
+    });
   }, [planReady]); // eslint-disable-line
 
   // ── Firestore write helpers (fire-and-forget) ──────────────────────────────
@@ -1391,7 +1405,7 @@ export function Today() {
 
   // ── React to structural additions ──────────────────────────────────────────
   useEffect(() => {
-    if (!planReady) return;
+    if (!planReady || subjects.length === 0) return;
 
     let currentPlan = lockedPlan;
     let dirty = false;

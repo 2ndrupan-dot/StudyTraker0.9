@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useLocation } from 'wouter';
-import { Target, BookOpen, CheckCircle2, GraduationCap, Cloud, CloudOff, WifiOff, AlertCircle, Search, Download, Share2, Check, FileText, User as UserIcon, Headset, ClipboardList, X, RotateCcw } from 'lucide-react';
+import { Target, BookOpen, CheckCircle2, GraduationCap, Cloud, CloudOff, WifiOff, AlertCircle, Search, Download, Share2, Check, FileText, User as UserIcon, Headset, ClipboardList, CalendarClock, X, RotateCcw } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useLang } from '@/context/LangContext';
 import { useStudy } from '@/context/StudyContext';
@@ -773,6 +773,7 @@ function SideNav({ onSearch }: { onSearch: () => void }) {
     { path: '/subjects', icon: BookOpen, label: t('subjects') },
     { path: '/notes', icon: FileText, label: t('notesTab') },
     { path: '/test', icon: ClipboardList, label: t('testTab') },
+    { path: '/evento', icon: CalendarClock, label: 'Evento' },
     { path: '/progress', icon: UserIcon, label: t('profileTab') },
   ];
 
@@ -923,6 +924,7 @@ function BottomNav({ onSearchClick }: { onSearchClick: () => void }) {
     { path: '/subjects', icon: BookOpen,      label: t('subjects') },
     { path: '/notes',    icon: FileText,      label: t('notesTab') },
     { path: '/test',     icon: ClipboardList, label: t('testTab') },
+    { path: '/evento',   icon: CalendarClock, label: 'Evento' },
     { path: '/progress', icon: UserIcon,      label: t('profileTab') },
   ];
 

@@ -15,6 +15,7 @@ import { NotesIndex } from "./pages/NotesIndex";
 import { NoteEditor } from "./pages/NoteEditor";
 import { Test } from "./pages/Test";
 import { TestRunner } from "./pages/TestRunner";
+import { Evento } from "./pages/Evento";
 import { CreateCoursePage } from "./pages/CreateCoursePage";
 import { AdminPanel } from "./pages/AdminPanel";
 import { PWAUpdater } from "./components/PWAUpdater";
@@ -322,7 +323,7 @@ function ProtectedRoute({ component: Component }: { component: React.ComponentTy
 
 // ── Route persistence: remember last visited page across PWA reloads ──────────
 const LAST_ROUTE_KEY = '@study_last_route';
-const RESTORABLE_ROUTES = ['/today', '/subjects', '/notes', '/test', '/progress'];
+const RESTORABLE_ROUTES = ['/today', '/subjects', '/notes', '/test', '/evento', '/progress'];
 
 function RouteTracker() {
   const { user } = useAuth();
@@ -479,6 +480,7 @@ function Router() {
         <Route path="/notes"><ProtectedRoute component={NotesIndex} /></Route>
         <Route path="/test/run"><ProtectedRoute component={TestRunner} /></Route>
         <Route path="/test"><ProtectedRoute component={Test} /></Route>
+        <Route path="/evento"><ProtectedRoute component={Evento} /></Route>
         <Route path="/">
           <Redirect to={user ? (savedRoute ?? '/today') : '/auth'} />
         </Route>

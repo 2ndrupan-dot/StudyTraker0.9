@@ -313,7 +313,16 @@ export function AdminProvider({ children }: { children: ReactNode }) {
   const [allSentShares, setAllSentShares] = useState<ShareRequest[]>([]);
   const [loadingSentShares, setLoadingSentShares] = useState(false);
   const [allReceivedShares, setAllReceivedShares] = useState<ShareRequest[]>([]);
-  const [appContact, setAppContact] = useState<AppContact>({ whatsapp: '', website: '', supportLink: '' });
+  const [appContact, setAppContact] = useState<AppContact>(() => {
+    try {
+      const raw = localStorage.getItem('@study_app_contact_v1');
+      if (raw) {
+        const d = JSON.parse(raw) as Partial<AppContact>;
+        return { whatsapp: d.whatsapp || '', website: d.website || '', supportLink: d.supportLink || '' };
+      }
+    } catch { /* ignore */ }
+    return { whatsapp: '', website: '', supportLink: '' };
+  });
 
   // Track which syncedAt timestamps we've already applied so we don't re-run
   // the same sync on every snapshot update.
@@ -466,16 +475,25 @@ export function AdminProvider({ children }: { children: ReactNode }) {
   }, [firestoreAdminRecords, expiryTick]); // eslint-disable-line
 
   // Load contact settings from Firestore (live, updates all users in real-time)
+  // Re-subscribe when auth state changes so a pre-login permission-denied never sticks.
   useEffect(() => {
     const ref = doc(db, 'adminConfig', 'contactInfo');
     const unsub = onSnapshot(ref, snap => {
       if (snap.exists()) {
         const d = snap.data();
-        setAppContact({ whatsapp: d.whatsapp || '', website: d.website || '', supportLink: d.supportLink || '' });
+        const next: AppContact = {
+          whatsapp: d.whatsapp || '',
+          website: d.website || '',
+          supportLink: d.supportLink || '',
+        };
+        setAppContact(next);
+        try { localStorage.setItem('@study_app_contact_v1', JSON.stringify(next)); } catch { /* ignore */ }
       }
-    }, () => {});
+    }, err => {
+      console.warn('[AdminContext] contactInfo listener error:', err);
+    });
     return () => unsub();
-  }, []);
+  }, [user?.id]);
 
   // Load admin list from Firestore (with automatic migration from legacy email-only format)
   useEffect(() => {
@@ -973,6 +991,15 @@ export function AdminProvider({ children }: { children: ReactNode }) {
 
   const saveContactSettings = async (c: Partial<AppContact>) => {
     await setDoc(doc(db, 'adminConfig', 'contactInfo'), c, { merge: true });
+    setAppContact(prev => {
+      const next: AppContact = {
+        whatsapp: c.whatsapp !== undefined ? c.whatsapp : prev.whatsapp,
+        website: c.website !== undefined ? c.website : prev.website,
+        supportLink: c.supportLink !== undefined ? c.supportLink : prev.supportLink,
+      };
+      try { localStorage.setItem('@study_app_contact_v1', JSON.stringify(next)); } catch { /* ignore */ }
+      return next;
+    });
   };
 
   const removeAdmin = async (email: string) => {

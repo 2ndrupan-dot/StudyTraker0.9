@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Layout } from '@/components/Layout';
 import { ScrollReveal } from '@/components/ScrollReveal';
+import { ConfirmModal } from '@/components/ui';
 import { useStudy } from '@/context/StudyContext';
 import { useAuth } from '@/context/AuthContext';
 import { useCourse } from '@/context/CourseContext';
@@ -145,11 +146,17 @@ export function Evento() {
   const [searchQuery, setSearchQuery] = useState('');
   const [copied, setCopied] = useState(false);
   const [editingItem, setEditingItem] = useState<{ year: string; id: string; text: string } | null>(null);
+  const [editingYear, setEditingYear] = useState<{ oldYear: string; newYear: string } | null>(null);
+  const [confirmDeleteEvent, setConfirmDeleteEvent] = useState<{ year: string; id: string; text: string } | null>(null);
+  const [confirmDeleteYear, setConfirmDeleteYear] = useState<string | null>(null);
 
+  useBackHandler(!!confirmDeleteEvent, () => setConfirmDeleteEvent(null));
+  useBackHandler(!!confirmDeleteYear, () => setConfirmDeleteYear(null));
+  useBackHandler(!!editingYear, () => setEditingYear(null));
   useBackHandler(subjectDropdownOpen, () => setSubjectDropdownOpen(false));
   useBackHandler(addSheetOpen && !subjectDropdownOpen, () => setAddSheetOpen(false));
   useBackHandler(!!editingItem, () => setEditingItem(null));
-  useBackHandler(!!viewSubjectId && !editingItem && !addSheetOpen, () => {
+  useBackHandler(!!viewSubjectId && !editingItem && !editingYear && !confirmDeleteEvent && !confirmDeleteYear && !addSheetOpen, () => {
     setViewSubjectId(null);
     setSearchQuery('');
   });
@@ -379,6 +386,42 @@ export function Evento() {
     };
     await persistEvento(next);
     toast.success(isBn ? 'ইভেন্ট মুছে ফেলা হয়েছে' : 'Event deleted');
+  };
+
+  const handleSaveEditedYear = async () => {
+    if (!viewSubjectId || !editingYear || !canEditCurrentTab) return;
+    const oldYear = editingYear.oldYear;
+    const newYear = editingYear.newYear.trim();
+    if (!/^\d{1,4}$/.test(newYear)) {
+      toast.error(isBn ? 'সঠিক সাল লিখুন (যেমন: 1947)' : 'Enter a valid year (e.g. 1947)');
+      return;
+    }
+    if (newYear === oldYear) {
+      setEditingYear(null);
+      return;
+    }
+    const subjMap = { ...(eventoData[viewSubjectId] ?? {}) };
+    const movingEvents = subjMap[oldYear] ?? [];
+    const targetEvents = subjMap[newYear] ?? [];
+    delete subjMap[oldYear];
+    subjMap[newYear] = [...targetEvents, ...movingEvents];
+    await persistEvento({
+      ...eventoData,
+      [viewSubjectId]: subjMap,
+    });
+    setEditingYear(null);
+    toast.success(isBn ? 'সাল আপডেট হয়েছে' : 'Year updated');
+  };
+
+  const handleDeleteYear = async (year: string) => {
+    if (!viewSubjectId || !canDeleteCurrentTab) return;
+    const subjMap = { ...(eventoData[viewSubjectId] ?? {}) };
+    delete subjMap[year];
+    await persistEvento({
+      ...eventoData,
+      [viewSubjectId]: subjMap,
+    });
+    toast.success(isBn ? `${year} সাল ও এর সব ইভেন্ট মুছে ফেলা হয়েছে` : `Deleted year ${year} and its events`);
   };
 
   const viewedSubject = useMemo(
@@ -777,8 +820,8 @@ export function Evento() {
                     <h2 className="text-base font-bold text-foreground">View Events</h2>
                     <p className="text-xs text-muted-foreground mt-0.5">
                       {isBn
-                        ? `সাবজেক্ট অনুযায়ী A4 টেবিল দেখুন (${totalEventsCount}টি ইভেন্ট)`
-                        : `Browse subject A4 timeline sheets (${totalEventsCount} events)`}
+                        ? `${totalEventsCount}টি ইভেন্ট`
+                        : `${totalEventsCount} ${totalEventsCount === 1 ? 'Event' : 'Events'}`}
                     </p>
                   </div>
                 </div>
@@ -1016,7 +1059,7 @@ export function Evento() {
                       <table className="w-full border-collapse border border-slate-300 text-sm">
                         <thead>
                           <tr className="bg-indigo-50 text-indigo-950">
-                            <th className="border border-slate-300 px-3 py-2.5 text-left font-bold w-24 sm:w-28">
+                            <th className="border border-slate-300 px-3 py-2.5 text-left font-bold w-28 sm:w-32">
                               {isBn ? 'সাল' : 'Year'}
                             </th>
                             <th className="border border-slate-300 px-3 py-2.5 text-left font-bold">
@@ -1027,8 +1070,71 @@ export function Evento() {
                         <tbody>
                           {sortedYearGroups.map(group => (
                             <tr key={group.year} className="align-top hover:bg-slate-50/70">
-                              <td className="border border-slate-300 px-3 py-3 font-bold text-indigo-900 bg-slate-50/80 whitespace-nowrap">
-                                {group.year}
+                              <td className="border border-slate-300 px-2.5 sm:px-3 py-3 font-bold text-indigo-900 bg-slate-50/80 whitespace-nowrap">
+                                {editingYear?.oldYear === group.year ? (
+                                  <div className="flex flex-col gap-1.5 min-w-[78px]">
+                                    <input
+                                      type="text"
+                                      inputMode="numeric"
+                                      maxLength={4}
+                                      value={editingYear.newYear}
+                                      onChange={e =>
+                                        setEditingYear({
+                                          ...editingYear,
+                                          newYear: e.target.value.replace(/[^0-9]/g, ''),
+                                        })
+                                      }
+                                      autoFocus
+                                      className="w-full px-1.5 py-1 rounded border border-indigo-400 bg-white text-indigo-950 text-xs font-bold focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                                    />
+                                    <div className="flex items-center gap-1">
+                                      <button
+                                        type="button"
+                                        onClick={handleSaveEditedYear}
+                                        title={isBn ? 'সেভ' : 'Save'}
+                                        className="p-1 rounded bg-emerald-600 text-white hover:bg-emerald-700"
+                                      >
+                                        <Check size={11} />
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => setEditingYear(null)}
+                                        title={isBn ? 'বাতিল' : 'Cancel'}
+                                        className="p-1 rounded bg-slate-200 text-slate-700 hover:bg-slate-300"
+                                      >
+                                        <X size={11} />
+                                      </button>
+                                    </div>
+                                  </div>
+                                ) : (
+                                  <div className="flex items-center justify-between gap-2">
+                                    <span>{group.year}</span>
+                                    {(canEditCurrentTab || canDeleteCurrentTab) && (
+                                      <div className="flex items-center gap-0.5 shrink-0 opacity-80">
+                                        {canEditCurrentTab && (
+                                          <button
+                                            type="button"
+                                            onClick={() => setEditingYear({ oldYear: group.year, newYear: group.year })}
+                                            title={isBn ? 'সাল এডিট করুন' : 'Edit year'}
+                                            className="p-1 rounded hover:bg-indigo-100 text-slate-500 hover:text-indigo-700"
+                                          >
+                                            <Pencil size={12} />
+                                          </button>
+                                        )}
+                                        {canDeleteCurrentTab && (
+                                          <button
+                                            type="button"
+                                            onClick={() => setConfirmDeleteYear(group.year)}
+                                            title={isBn ? 'সাল ও এর সব ইভেন্ট ডিলিট করুন' : 'Delete year'}
+                                            className="p-1 rounded hover:bg-red-100 text-slate-500 hover:text-red-600"
+                                          >
+                                            <Trash2 size={12} />
+                                          </button>
+                                        )}
+                                      </div>
+                                    )}
+                                  </div>
+                                )}
                               </td>
                               <td className="border border-slate-300 px-3 py-3 space-y-2.5">
                                 {group.events.map((ev, idx) => {
@@ -1072,7 +1178,7 @@ export function Evento() {
                                             {ev.text}
                                           </p>
                                           {(canEditCurrentTab || canDeleteCurrentTab) && (
-                                            <div className="flex items-center gap-1 shrink-0 opacity-80 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity">
+                                            <div className="flex items-center gap-1 shrink-0 opacity-80">
                                               {canEditCurrentTab && (
                                                 <button
                                                   type="button"
@@ -1092,7 +1198,13 @@ export function Evento() {
                                               {canDeleteCurrentTab && (
                                                 <button
                                                   type="button"
-                                                  onClick={() => handleDeleteEvent(group.year, ev.id)}
+                                                  onClick={() =>
+                                                    setConfirmDeleteEvent({
+                                                      year: group.year,
+                                                      id: ev.id,
+                                                      text: ev.text,
+                                                    })
+                                                  }
                                                   title={isBn ? 'ডিলিট' : 'Delete'}
                                                   className="p-1 rounded hover:bg-red-100 text-slate-500 hover:text-red-600"
                                                 >
@@ -1297,6 +1409,50 @@ export function Evento() {
           </>
         )}
       </AnimatePresence>
+
+      {/* Delete Single Event Confirmation Modal */}
+      <ConfirmModal
+        isOpen={!!confirmDeleteEvent}
+        onClose={() => setConfirmDeleteEvent(null)}
+        onConfirm={() => {
+          if (confirmDeleteEvent) {
+            void handleDeleteEvent(confirmDeleteEvent.year, confirmDeleteEvent.id);
+          }
+        }}
+        title={isBn ? 'ইভেন্ট ডিলিট করবেন ?' : 'Delete Event ?'}
+        message={
+          confirmDeleteEvent
+            ? isBn
+              ? `আপনি কি নিশ্চিত যে "${confirmDeleteEvent.year}" সালের এই ইভেন্টটি মুছে ফেলতে চান?`
+              : `Are you sure you want to delete this event from ${confirmDeleteEvent.year}?`
+            : ''
+        }
+        confirmText={isBn ? 'ডিলিট' : 'Delete'}
+        cancelText={isBn ? 'বাতিল' : 'Cancel'}
+        isDanger
+      />
+
+      {/* Delete Whole Year Confirmation Modal */}
+      <ConfirmModal
+        isOpen={!!confirmDeleteYear}
+        onClose={() => setConfirmDeleteYear(null)}
+        onConfirm={() => {
+          if (confirmDeleteYear) {
+            void handleDeleteYear(confirmDeleteYear);
+          }
+        }}
+        title={isBn ? 'সাল ডিলিট করবেন ?' : 'Delete Year ?'}
+        message={
+          confirmDeleteYear
+            ? isBn
+              ? `আপনি কি নিশ্চিত যে "${confirmDeleteYear}" সাল এবং এর ভেতরের সব ইভেন্ট মুছে ফেলতে চান?`
+              : `Are you sure you want to delete year ${confirmDeleteYear} and all its events?`
+            : ''
+        }
+        confirmText={isBn ? 'ডিলিট' : 'Delete'}
+        cancelText={isBn ? 'বাতিল' : 'Cancel'}
+        isDanger
+      />
     </Layout>
   );
 }

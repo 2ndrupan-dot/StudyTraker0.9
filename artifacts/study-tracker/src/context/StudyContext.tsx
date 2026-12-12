@@ -2087,11 +2087,26 @@ export function StudyProvider({ children }: { children: ReactNode }) {
               });
             } catch { /* best-effort — missing decks are not fatal */ }
 
+            let courseEventoMap: Record<string, unknown> = {};
+            try {
+              const eventoSnap = await getDoc(doc(db, 'users', currentUser.id, 'eventoData', currentCourseId));
+              if (eventoSnap.exists()) {
+                const evData = eventoSnap.data() as { courseEvents?: Record<string, unknown>; subjectEvents?: Record<string, unknown> };
+                const rawCourseEvents = evData.courseEvents ?? evData.subjectEvents ?? {};
+                for (const [subjId, yearMap] of Object.entries(rawCourseEvents)) {
+                  if (!sharedSubjectIds || sharedSubjectIds.includes(subjId)) {
+                    courseEventoMap[subjId] = yearMap;
+                  }
+                }
+              }
+            } catch { /* best-effort — missing evento data is not fatal */ }
+
             const shareDocRef = doc(db, 'shareRequests', shareDoc.id);
             const syncPayload: Record<string, unknown> = {
               'courseSnapshot.studyData': syncStudyDataPayload,
               'courseSnapshot.notesJson': '',
               'courseSnapshot.testDecksJson': '',
+              'courseSnapshot.eventoJson': '',
               syncedAt,
             };
             const syncPayloadsCol = collection(db, 'shareRequests', shareDoc.id, 'syncPayloads');
@@ -2099,6 +2114,10 @@ export function StudyProvider({ children }: { children: ReactNode }) {
               writeSyncPayloadNotes(syncPayloadsCol, syncNotesDataPayload, syncedAt),
               setDocQuietly(doc(syncPayloadsCol, 'testDecks'), {
                 testDecksJson: JSON.stringify(testDecksMap),
+                syncedAt,
+              }),
+              setDocQuietly(doc(syncPayloadsCol, 'evento'), {
+                eventoJson: JSON.stringify(courseEventoMap),
                 syncedAt,
               }),
             ]);

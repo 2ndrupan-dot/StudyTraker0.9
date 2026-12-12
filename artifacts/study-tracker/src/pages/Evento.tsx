@@ -6,11 +6,11 @@ import { useCourse } from '@/context/CourseContext';
 import { useAdmin } from '@/context/AdminContext';
 import { useLang } from '@/context/LangContext';
 import { db } from '@/lib/firebase';
-import { setDoc } from '@/lib/saveStatus';
+import { setDoc, setDocQuietly, updateDocQuietly } from '@/lib/saveStatus';
 import { exportHtmlToPdf } from '@/lib/pdfExport';
 import { useBackHandler } from '@/lib/backHandler';
 import { cn, CARD_ACCENTS } from '@/lib/utils';
-import { doc, onSnapshot } from 'firebase/firestore';
+import { collection, doc, getDocs, onSnapshot, query, where } from 'firebase/firestore';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   CalendarClock,
@@ -41,23 +41,45 @@ export interface EventoItem {
 
 // subjectId -> yearStr -> EventoItem[]
 export type EventoStore = Record<string, Record<string, EventoItem[]>>;
-
-function localEventoKey(email: string, courseId: string): string {
-  return `@study_evento_v1_${email}_${courseId}`;
+export type ActiveEventoTab = 'course' | 'personal' | 'extra';
+interface AllEventoStores {
+  course: EventoStore;
+  personal: EventoStore;
+  extra: EventoStore;
 }
 
-function loadLocalEvento(email: string, courseId: string): EventoStore {
+const EMPTY_ALL_EVENTO: AllEventoStores = { course: {}, personal: {}, extra: {} };
+
+function localEventoKey(email: string, courseId: string): string {
+  return `@study_evento_v2_${email}_${courseId}`;
+}
+
+function loadLocalEvento(email: string, courseId: string): AllEventoStores {
   try {
     const raw = localStorage.getItem(localEventoKey(email, courseId));
-    if (!raw) return {};
-    const parsed = JSON.parse(raw);
-    return parsed && typeof parsed === 'object' ? (parsed as EventoStore) : {};
+    if (raw) {
+      const parsed = JSON.parse(raw) as Partial<AllEventoStores>;
+      return {
+        course: parsed.course && typeof parsed.course === 'object' ? parsed.course : {},
+        personal: parsed.personal && typeof parsed.personal === 'object' ? parsed.personal : {},
+        extra: parsed.extra && typeof parsed.extra === 'object' ? parsed.extra : {},
+      };
+    }
+    // Legacy v1 fallback
+    const legacyRaw = localStorage.getItem(`@study_evento_v1_${email}_${courseId}`);
+    if (legacyRaw) {
+      const parsed = JSON.parse(legacyRaw);
+      if (parsed && typeof parsed === 'object') {
+        return { course: parsed as EventoStore, personal: {}, extra: {} };
+      }
+    }
+    return EMPTY_ALL_EVENTO;
   } catch {
-    return {};
+    return EMPTY_ALL_EVENTO;
   }
 }
 
-function saveLocalEvento(email: string, courseId: string, data: EventoStore): void {
+function saveLocalEvento(email: string, courseId: string, data: AllEventoStores): void {
   try {
     localStorage.setItem(localEventoKey(email, courseId), JSON.stringify(data));
   } catch { /* ignore quota */ }
@@ -80,17 +102,31 @@ export function Evento() {
   const isBn = lang === 'bn';
 
   const activeSharedMeta = activeCourseId ? sharedCoursesMeta[activeCourseId] : undefined;
-  const canEditEvento = !activeSharedMeta || activeSharedMeta.permissions.editNotes === true;
-  const canDeleteEvento = !activeSharedMeta || activeSharedMeta.permissions.deleteNotes === true;
-  const canDownloadEvento = !activeSharedMeta || activeSharedMeta.permissions.downloadNotes === true;
+  const isSharedCourse = !!activeSharedMeta;
+  const canViewCourseEvento = isAdmin || isSharedCourse;
+  const isCourseEventoReadOnly = isSharedCourse;
+
+  const [activeTab, setActiveTab] = useState<ActiveEventoTab>('personal');
+  useEffect(() => {
+    if (!canViewCourseEvento && activeTab === 'course') {
+      setActiveTab('personal');
+    }
+  }, [canViewCourseEvento, activeTab]);
+
+  // Tab-specific permissions matching Test section rules
+  const canEditCurrentTab = activeTab !== 'course' || !isCourseEventoReadOnly;
+  const canDeleteCurrentTab = activeTab !== 'course' || !isCourseEventoReadOnly;
+  const canDownloadCurrentTab =
+    activeTab !== 'course' || !activeSharedMeta || activeSharedMeta.permissions.downloadNotes === true;
   // Only Admin can copy or paste Evento data
   const canCopyEvento = isAdmin;
   const canPasteEvento = isAdmin;
 
   // Separate sub-section for View Evento (landing shows the two buttons; View Evento opens subject list)
   const [inViewSection, setInViewSection] = useState(false);
-  const [eventoData, setEventoData] = useState<EventoStore>({});
+  const [allEventoData, setAllEventoData] = useState<AllEventoStores>(EMPTY_ALL_EVENTO);
   const [loaded, setLoaded] = useState(false);
+  const eventoData = allEventoData[activeTab];
 
   // Add Evento bottom sheet (~70% screen)
   const [addSheetOpen, setAddSheetOpen] = useState(false);
@@ -135,22 +171,40 @@ export function Evento() {
   // Load & subscribe to Firestore users/{uid}/eventoData/{courseId}
   useEffect(() => {
     if (!user?.id || !activeCourseId) {
-      setEventoData({});
+      setAllEventoData(EMPTY_ALL_EVENTO);
       setLoaded(false);
       return;
     }
     const localCached = loadLocalEvento(email, activeCourseId);
-    setEventoData(localCached);
+    setAllEventoData(localCached);
 
     const ref = doc(db, 'users', user.id, 'eventoData', activeCourseId);
     const unsub = onSnapshot(
       ref,
       snap => {
         if (snap.exists()) {
-          const d = snap.data() as { subjectEvents?: EventoStore };
-          const remote = d.subjectEvents && typeof d.subjectEvents === 'object' ? d.subjectEvents : {};
-          setEventoData(remote);
-          saveLocalEvento(email, activeCourseId, remote);
+          const d = snap.data() as {
+            courseEvents?: EventoStore;
+            personalEvents?: EventoStore;
+            extraEvents?: EventoStore;
+            subjectEvents?: EventoStore;
+          };
+          const legacy = d.subjectEvents && typeof d.subjectEvents === 'object' ? d.subjectEvents : undefined;
+          const nextAll: AllEventoStores = {
+            course: d.courseEvents && typeof d.courseEvents === 'object'
+              ? d.courseEvents
+              : (isAdmin || isSharedCourse) && legacy
+                ? legacy
+                : {},
+            personal: d.personalEvents && typeof d.personalEvents === 'object'
+              ? d.personalEvents
+              : !isAdmin && !isSharedCourse && legacy
+                ? legacy
+                : {},
+            extra: d.extraEvents && typeof d.extraEvents === 'object' ? d.extraEvents : {},
+          };
+          setAllEventoData(nextAll);
+          saveLocalEvento(email, activeCourseId, nextAll);
         }
         setLoaded(true);
       },
@@ -159,19 +213,75 @@ export function Evento() {
       },
     );
     return unsub;
-  }, [user?.id, activeCourseId, email]);
+  }, [user?.id, activeCourseId, email, isAdmin, isSharedCourse]);
 
-  const persistEvento = async (next: EventoStore) => {
-    setEventoData(next);
+  // Listen for instant Course Evento live-sync from AdminContext
+  useEffect(() => {
+    const handler = (e: Event) => {
+      const detail = (e as CustomEvent<{ shareId: string; courseEvents: EventoStore }>).detail;
+      if (!detail || detail.shareId !== activeCourseId) return;
+      setAllEventoData(prev => {
+        const next: AllEventoStores = { ...prev, course: detail.courseEvents || {} };
+        saveLocalEvento(email, activeCourseId, next);
+        return next;
+      });
+    };
+    window.addEventListener('evento-livesync', handler);
+    return () => window.removeEventListener('evento-livesync', handler);
+  }, [activeCourseId, email]);
+
+  const persistEvento = async (nextTabStore: EventoStore, tab: ActiveEventoTab = activeTab) => {
+    const nextAll: AllEventoStores = { ...allEventoData, [tab]: nextTabStore };
+    setAllEventoData(nextAll);
     if (!user?.id || !activeCourseId) return;
-    saveLocalEvento(email, activeCourseId, next);
+    saveLocalEvento(email, activeCourseId, nextAll);
+    const fieldName =
+      tab === 'course' ? 'courseEvents' : tab === 'personal' ? 'personalEvents' : 'extraEvents';
     const ref = doc(db, 'users', user.id, 'eventoData', activeCourseId);
-    await setDoc(ref, { subjectEvents: next, updatedAt: Date.now() }, { merge: false });
+    await setDoc(ref, { [fieldName]: nextTabStore, updatedAt: Date.now() }, { merge: true });
+
+    // If Admin edited Course Evento on their own course, live-sync to accepted recipients
+    if (tab === 'course' && isAdmin && !isSharedCourse) {
+      (async () => {
+        try {
+          const q = query(
+            collection(db, 'shareRequests'),
+            where('fromAdminUid', '==', user.id),
+          );
+          const sharesSnap = await getDocs(q);
+          const syncedAt = Date.now();
+          for (const shareDoc of sharesSnap.docs) {
+            const shareData = shareDoc.data();
+            if (shareData.courseId !== activeCourseId || shareData.status !== 'accepted') continue;
+            const sharedSubjectIds = shareData.sharedSubjectIds as string[] | undefined;
+            const filteredCourseEvents: EventoStore = {};
+            for (const [subjId, yearMap] of Object.entries(nextTabStore)) {
+              if (!sharedSubjectIds || sharedSubjectIds.includes(subjId)) {
+                filteredCourseEvents[subjId] = yearMap;
+              }
+            }
+            const syncPayloadsCol = collection(db, 'shareRequests', shareDoc.id, 'syncPayloads');
+            await setDocQuietly(doc(syncPayloadsCol, 'evento'), {
+              eventoJson: JSON.stringify(filteredCourseEvents),
+              syncedAt,
+            });
+            await updateDocQuietly(doc(db, 'shareRequests', shareDoc.id), {
+              'courseSnapshot.eventoJson': '',
+              syncedAt,
+            });
+          }
+        } catch { /* best-effort live-sync */ }
+      })();
+    }
   };
 
   const openAddSheet = (preselectSubjectId?: string) => {
-    if (!canEditEvento) {
-      toast.error(isBn ? 'আপনার ইভেন্ট যোগ করার অনুমতি নেই' : 'You do not have permission to add events');
+    if (!canEditCurrentTab) {
+      toast.error(
+        isBn
+          ? 'কোর্স ইভেন্ট শুধুমাত্র দেখা যাবে। নিজের ইভেন্ট যোগ করতে Personal বা Extra ট্যাব ব্যবহার করুন।'
+          : 'Course Evento is read-only. Use Personal or Extra tab to add your own events.',
+      );
       return;
     }
     setSelectedSubjectId(preselectSubjectId ?? viewSubjectId ?? '');
@@ -182,7 +292,7 @@ export function Evento() {
   };
 
   const handleSaveNewEvent = async () => {
-    if (!canEditEvento) return;
+    if (!canEditCurrentTab) return;
     const subjId = selectedSubjectId;
     const cleanYear = yearInput.trim();
     const cleanText = eventText.trim();
@@ -228,7 +338,7 @@ export function Evento() {
   };
 
   const handleSaveEditedEvent = async () => {
-    if (!viewSubjectId || !editingItem || !canEditEvento) return;
+    if (!viewSubjectId || !editingItem || !canEditCurrentTab) return;
     const cleanText = editingItem.text.trim();
     if (!cleanText) {
       toast.error(isBn ? 'ঘটনার লেখা খালি রাখা যাবে না' : 'Event text cannot be empty');
@@ -252,7 +362,7 @@ export function Evento() {
   };
 
   const handleDeleteEvent = async (year: string, id: string) => {
-    if (!viewSubjectId || !canDeleteEvento) return;
+    if (!viewSubjectId || !canDeleteCurrentTab) return;
     const subjMap = { ...(eventoData[viewSubjectId] ?? {}) };
     const remaining = (subjMap[year] ?? []).filter(item => item.id !== id);
     if (remaining.length === 0) {
@@ -454,7 +564,7 @@ export function Evento() {
   };
 
   const handleDownloadPdf = () => {
-    if (!canDownloadEvento || !viewedSubject) return;
+    if (!canDownloadCurrentTab || !viewedSubject) return;
     const safeTitle = escapeHtml(`${viewedSubject.title} — Evento`);
     const now = new Date();
     const safeDate =
@@ -571,12 +681,65 @@ export function Evento() {
                 </p>
               </div>
             </div>
-            {!canEditEvento && (
+            {!canEditCurrentTab && (
               <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white/20 text-white text-[11px] font-semibold shrink-0">
                 <Lock size={11} />
                 {isBn ? 'শুধু দেখা' : 'Read only'}
               </span>
             )}
+          </div>
+        </div>
+
+        {/* Section Tabs: Course Evento (Admin / Shared Course), Personal Evento, Extra Evento */}
+        <div className="px-4 pt-4 max-w-2xl mx-auto">
+          <div className="flex items-center gap-1.5 p-1 rounded-2xl bg-secondary/70 border border-border/60">
+            {canViewCourseEvento && (
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveTab('course');
+                  setEditingItem(null);
+                }}
+                className={cn(
+                  'flex-1 py-2 px-2.5 rounded-xl text-xs sm:text-sm font-semibold transition-all truncate',
+                  activeTab === 'course'
+                    ? 'bg-primary text-primary-foreground shadow-sm'
+                    : 'text-muted-foreground hover:text-foreground',
+                )}
+              >
+                {isBn ? 'Course Evento' : 'Course Evento'}
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => {
+                setActiveTab('personal');
+                setEditingItem(null);
+              }}
+              className={cn(
+                'flex-1 py-2 px-2.5 rounded-xl text-xs sm:text-sm font-semibold transition-all truncate',
+                activeTab === 'personal'
+                  ? 'bg-primary text-primary-foreground shadow-sm'
+                  : 'text-muted-foreground hover:text-foreground',
+              )}
+            >
+              {isBn ? 'Personal Evento' : 'Personal Evento'}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setActiveTab('extra');
+                setEditingItem(null);
+              }}
+              className={cn(
+                'flex-1 py-2 px-2.5 rounded-xl text-xs sm:text-sm font-semibold transition-all truncate',
+                activeTab === 'extra'
+                  ? 'bg-primary text-primary-foreground shadow-sm'
+                  : 'text-muted-foreground hover:text-foreground',
+              )}
+            >
+              {isBn ? 'Extra Evento' : 'Extra Evento'}
+            </button>
           </div>
         </div>
 
@@ -607,12 +770,12 @@ export function Evento() {
 
             <motion.button
               type="button"
-              whileTap={canEditEvento ? { scale: 0.985 } : undefined}
+              whileTap={canEditCurrentTab ? { scale: 0.985 } : undefined}
               onClick={() => openAddSheet()}
-              disabled={!canEditEvento}
+              disabled={!canEditCurrentTab}
               className={cn(
                 'w-full text-left rounded-2xl border p-5 shadow-sm transition-all flex items-center justify-between gap-4',
-                canEditEvento
+                canEditCurrentTab
                   ? 'border-emerald-200 dark:border-emerald-500/30 bg-gradient-to-r from-emerald-50 via-teal-50 to-cyan-50 dark:from-emerald-950/50 dark:via-teal-950/40 dark:to-slate-900 hover:shadow-md'
                   : 'border-border bg-secondary/40 opacity-60 cursor-not-allowed',
               )}
@@ -724,7 +887,7 @@ export function Evento() {
                   </h2>
                 </div>
                 <div className="flex items-center gap-1.5 shrink-0">
-                  {canEditEvento && (
+                  {canEditCurrentTab && (
                     <button
                       type="button"
                       onClick={() => openAddSheet(viewedSubject.id)}
@@ -744,7 +907,7 @@ export function Evento() {
                       {copied ? <CheckCheck size={16} className="text-emerald-500" /> : <Copy size={16} />}
                     </button>
                   )}
-                  {canDownloadEvento && (
+                  {canDownloadCurrentTab && (
                     <button
                       type="button"
                       onClick={handleDownloadPdf}
@@ -814,7 +977,7 @@ export function Evento() {
                             ? 'এই সাবজেক্টে এখনো কোনো ইভেন্ট যোগ করা হয়নি'
                             : 'No events added for this subject yet'}
                       </p>
-                      {canEditEvento && !searchQuery && (
+                      {canEditCurrentTab && !searchQuery && (
                         <button
                           type="button"
                           onClick={() => openAddSheet(viewedSubject.id)}
@@ -885,9 +1048,9 @@ export function Evento() {
                                           <p className="flex-1 text-slate-800 leading-relaxed whitespace-pre-wrap break-words">
                                             {ev.text}
                                           </p>
-                                          {(canEditEvento || canDeleteEvento) && (
+                                          {(canEditCurrentTab || canDeleteCurrentTab) && (
                                             <div className="flex items-center gap-1 shrink-0 opacity-80 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity">
-                                              {canEditEvento && (
+                                              {canEditCurrentTab && (
                                                 <button
                                                   type="button"
                                                   onClick={() =>
@@ -903,7 +1066,7 @@ export function Evento() {
                                                   <Pencil size={13} />
                                                 </button>
                                               )}
-                                              {canDeleteEvento && (
+                                              {canDeleteCurrentTab && (
                                                 <button
                                                   type="button"
                                                   onClick={() => handleDeleteEvent(group.year, ev.id)}

@@ -1083,8 +1083,8 @@ export function Evento() {
               </div>
 
               {/* A4 Sheet Area */}
-              <div className="flex-1 overflow-y-auto bg-slate-200/70 dark:bg-slate-950/70 p-3 sm:p-6">
-                <div className="mx-auto max-w-[794px] min-h-full bg-white text-slate-900 rounded-xl shadow-lg border border-slate-200 p-4 sm:p-8">
+              <div className="flex-1 overflow-y-auto bg-slate-200/70 dark:bg-slate-950/70 p-1.5 sm:p-6">
+                <div className="mx-auto max-w-[794px] min-h-full bg-white text-slate-900 rounded-xl shadow-lg border border-slate-200 p-2.5 sm:p-8">
                   <div className="flex items-center justify-between border-b-2 border-slate-200 pb-3 mb-5">
                     <h3 className="text-lg sm:text-xl font-bold text-slate-900">
                       {viewedSubject.title}
@@ -1119,13 +1119,13 @@ export function Evento() {
                     </div>
                   ) : (
                     <div className="overflow-x-auto">
-                      <table className="w-full border-collapse border border-slate-300 text-sm">
+                      <table className="w-full min-w-[560px] sm:min-w-0 border-collapse border border-slate-300 text-sm">
                         <thead>
                           <tr className="bg-indigo-50 text-indigo-950">
-                            <th className="border border-slate-300 px-3 py-2.5 text-left font-bold w-40 sm:w-48">
+                            <th className="border border-slate-300 px-3 py-2.5 text-left font-bold whitespace-nowrap w-44 sm:w-48">
                               {isBn ? 'সাল' : 'Year'}
                             </th>
-                            <th className="border border-slate-300 px-3 py-2.5 text-left font-bold">
+                            <th className="border border-slate-300 px-3 py-2.5 text-left font-bold min-w-[340px] sm:min-w-0">
                               {isBn ? 'ঘটনাবলি' : 'Events'}
                             </th>
                           </tr>
@@ -1232,7 +1232,7 @@ export function Evento() {
                                   </div>
                                 )}
                               </td>
-                              <td className="border border-slate-300 px-3 py-3 space-y-2.5">
+                              <td className="border border-slate-300 px-3 py-3 space-y-2.5 min-w-[340px] sm:min-w-0">
                                 {group.events.map((ev, idx) => {
                                   const isEditingThis =
                                     editingItem?.year === group.year && editingItem?.id === ev.id;

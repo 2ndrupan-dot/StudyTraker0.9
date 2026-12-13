@@ -97,6 +97,37 @@ function escapeHtml(text: string): string {
     .replace(/"/g, '&quot;');
 }
 
+type EventEra = 'AD' | 'BC';
+
+function parseYearKey(raw: string): { num: number; era: EventEra; signed: number } {
+  const s = raw.trim().toUpperCase();
+  const bcMatch = s.match(/^(\d{1,4})\s*BC$/);
+  if (bcMatch) {
+    const num = Number(bcMatch[1]) || 0;
+    return { num, era: 'BC', signed: -num };
+  }
+  const adMatch = s.match(/^(\d{1,4})(?:\s*AD)?$/);
+  if (adMatch) {
+    const num = Number(adMatch[1]) || 0;
+    return { num, era: 'AD', signed: num };
+  }
+  const fallback = Number(s.replace(/[^0-9]/g, '')) || 0;
+  return { num: fallback, era: 'AD', signed: fallback };
+}
+
+function buildYearKey(numStr: string, era: EventEra): string {
+  const clean = numStr.trim();
+  return era === 'BC' ? `${clean} BC` : clean;
+}
+
+function formatYearDisplay(raw: string, _isBn?: boolean): string {
+  const parsed = parseYearKey(raw);
+  if (parsed.era === 'BC') {
+    return `${parsed.num} খ্রিস্টপূর্ব (BC)`;
+  }
+  return `${parsed.num} খ্রিষ্টাব্দ (AD)`;
+}
+
 export function Evento() {
   const { subjects } = useStudy();
   const { user } = useAuth();
@@ -138,6 +169,9 @@ export function Evento() {
   const [subjectDropdownOpen, setSubjectDropdownOpen] = useState(false);
   const subjectDropdownRef = useRef<HTMLDivElement>(null);
   const [yearInput, setYearInput] = useState<string>('');
+  const [eraInput, setEraInput] = useState<EventEra | ''>('');
+  const [eraDropdownOpen, setEraDropdownOpen] = useState(false);
+  const eraDropdownRef = useRef<HTMLDivElement>(null);
   const [eventText, setEventText] = useState<string>('');
   const [saving, setSaving] = useState(false);
 
@@ -146,15 +180,16 @@ export function Evento() {
   const [searchQuery, setSearchQuery] = useState('');
   const [copied, setCopied] = useState(false);
   const [editingItem, setEditingItem] = useState<{ year: string; id: string; text: string } | null>(null);
-  const [editingYear, setEditingYear] = useState<{ oldYear: string; newYear: string } | null>(null);
+  const [editingYear, setEditingYear] = useState<{ oldYear: string; newYear: string; newEra: EventEra } | null>(null);
   const [confirmDeleteEvent, setConfirmDeleteEvent] = useState<{ year: string; id: string; text: string } | null>(null);
   const [confirmDeleteYear, setConfirmDeleteYear] = useState<string | null>(null);
 
   useBackHandler(!!confirmDeleteEvent, () => setConfirmDeleteEvent(null));
   useBackHandler(!!confirmDeleteYear, () => setConfirmDeleteYear(null));
   useBackHandler(!!editingYear, () => setEditingYear(null));
+  useBackHandler(eraDropdownOpen, () => setEraDropdownOpen(false));
   useBackHandler(subjectDropdownOpen, () => setSubjectDropdownOpen(false));
-  useBackHandler(addSheetOpen && !subjectDropdownOpen, () => setAddSheetOpen(false));
+  useBackHandler(addSheetOpen && !subjectDropdownOpen && !eraDropdownOpen, () => setAddSheetOpen(false));
   useBackHandler(!!editingItem, () => setEditingItem(null));
   useBackHandler(!!viewSubjectId && !editingItem && !editingYear && !confirmDeleteEvent && !confirmDeleteYear && !addSheetOpen, () => {
     setViewSubjectId(null);
@@ -164,17 +199,20 @@ export function Evento() {
     setInViewSection(false);
   });
 
-  // Close custom subject dropdown on outside click
+  // Close custom dropdowns on outside click
   useEffect(() => {
-    if (!subjectDropdownOpen) return;
+    if (!subjectDropdownOpen && !eraDropdownOpen) return;
     const handleOutside = (e: MouseEvent) => {
-      if (subjectDropdownRef.current && !subjectDropdownRef.current.contains(e.target as Node)) {
+      if (subjectDropdownOpen && subjectDropdownRef.current && !subjectDropdownRef.current.contains(e.target as Node)) {
         setSubjectDropdownOpen(false);
+      }
+      if (eraDropdownOpen && eraDropdownRef.current && !eraDropdownRef.current.contains(e.target as Node)) {
+        setEraDropdownOpen(false);
       }
     };
     document.addEventListener('mousedown', handleOutside);
     return () => document.removeEventListener('mousedown', handleOutside);
-  }, [subjectDropdownOpen]);
+  }, [subjectDropdownOpen, eraDropdownOpen]);
 
   const email = user?.email ?? '';
 
@@ -248,7 +286,7 @@ export function Evento() {
     const fieldName =
       tab === 'course' ? 'courseEvents' : tab === 'personal' ? 'personalEvents' : 'extraEvents';
     const ref = doc(db, 'users', user.id, 'eventoData', activeCourseId);
-    await setDoc(ref, { [fieldName]: nextTabStore, updatedAt: Date.now() }, { merge: true });
+    await setDoc(ref, { [fieldName]: nextTabStore, updatedAt: Date.now() }, { mergeFields: [fieldName, 'updatedAt'] });
 
     // If Admin edited Course Evento on their own course, live-sync to accepted recipients
     if (tab === 'course' && isAdmin && !isSharedCourse) {
@@ -296,7 +334,9 @@ export function Evento() {
     }
     setSelectedSubjectId(preselectSubjectId ?? viewSubjectId ?? '');
     setSubjectDropdownOpen(false);
+    setEraDropdownOpen(false);
     setYearInput('');
+    setEraInput('');
     setEventText('');
     setAddSheetOpen(true);
   };
@@ -314,15 +354,21 @@ export function Evento() {
       toast.error(isBn ? 'সঠিক সাল লিখুন (যেমন: 1947)' : 'Enter a valid year (e.g. 1947)');
       return;
     }
+    if (!eraInput) {
+      toast.error(isBn ? 'অনুগ্রহ করে খ্রিষ্টাব্দ / খ্রিস্টপূর্ব সিলেক্ট করুন' : 'Please select AD or BC');
+      return;
+    }
     if (!cleanText) {
       toast.error(isBn ? 'অনুগ্রহ করে ঘটনাটি লিখুন' : 'Please enter the event description');
       return;
     }
 
+    const yearKey = buildYearKey(cleanYear, eraInput);
+
     setSaving(true);
     try {
       const existingSubject = eventoData[subjId] ?? {};
-      const existingYearEvents = existingSubject[cleanYear] ?? [];
+      const existingYearEvents = existingSubject[yearKey] ?? [];
       const newItem: EventoItem = {
         id: `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
         text: cleanText,
@@ -332,13 +378,14 @@ export function Evento() {
         ...eventoData,
         [subjId]: {
           ...existingSubject,
-          [cleanYear]: [...existingYearEvents, newItem],
+          [yearKey]: [...existingYearEvents, newItem],
         },
       };
       await persistEvento(next);
       setAddSheetOpen(false);
       setEventText('');
       setYearInput('');
+      setEraInput('');
       toast.success(isBn ? 'ইভেন্ট সফলভাবে সেভ হয়েছে' : 'Event saved successfully');
     } catch {
       toast.error(isBn ? 'ইভেন্ট সেভ করতে সমস্যা হয়েছে' : 'Failed to save event');
@@ -391,20 +438,21 @@ export function Evento() {
   const handleSaveEditedYear = async () => {
     if (!viewSubjectId || !editingYear || !canEditCurrentTab) return;
     const oldYear = editingYear.oldYear;
-    const newYear = editingYear.newYear.trim();
-    if (!/^\d{1,4}$/.test(newYear)) {
+    const cleanNum = editingYear.newYear.trim();
+    if (!/^\d{1,4}$/.test(cleanNum)) {
       toast.error(isBn ? 'সঠিক সাল লিখুন (যেমন: 1947)' : 'Enter a valid year (e.g. 1947)');
       return;
     }
-    if (newYear === oldYear) {
+    const newYearKey = buildYearKey(cleanNum, editingYear.newEra);
+    if (newYearKey === oldYear) {
       setEditingYear(null);
       return;
     }
     const subjMap = { ...(eventoData[viewSubjectId] ?? {}) };
     const movingEvents = subjMap[oldYear] ?? [];
-    const targetEvents = subjMap[newYear] ?? [];
+    const targetEvents = subjMap[newYearKey] ?? [];
     delete subjMap[oldYear];
-    subjMap[newYear] = [...targetEvents, ...movingEvents];
+    subjMap[newYearKey] = [...targetEvents, ...movingEvents];
     await persistEvento({
       ...eventoData,
       [viewSubjectId]: subjMap,
@@ -434,22 +482,34 @@ export function Evento() {
     [subjects, selectedSubjectId],
   );
 
-  // Sorted descending by year (e.g. 2020 above 2018)
+  // Sorted ascending by chronological signed year (earliest at top, latest at bottom):
+  // e.g. 650 BC (-650) -> 300 BC (-300) -> 2001 AD -> 2026 AD
   const sortedYearGroups = useMemo(() => {
     if (!viewSubjectId) return [];
     const subjMap = eventoData[viewSubjectId] ?? {};
     const q = searchQuery.trim().toLowerCase();
     return Object.entries(subjMap)
-      .map(([year, events]) => ({
-        year,
-        yearNum: Number(year) || 0,
-        events: q
-          ? events.filter(ev => ev.text.toLowerCase().includes(q) || year.includes(q))
-          : events,
-      }))
+      .map(([year, events]) => {
+        const parsed = parseYearKey(year);
+        const displayLabel = formatYearDisplay(year, isBn);
+        return {
+          year,
+          signedYear: parsed.signed,
+          era: parsed.era,
+          displayLabel,
+          events: q
+            ? events.filter(
+                ev =>
+                  ev.text.toLowerCase().includes(q) ||
+                  year.toLowerCase().includes(q) ||
+                  displayLabel.toLowerCase().includes(q),
+              )
+            : events,
+        };
+      })
       .filter(group => group.events.length > 0)
-      .sort((a, b) => b.yearNum - a.yearNum);
-  }, [viewSubjectId, eventoData, searchQuery]);
+      .sort((a, b) => a.signedYear - b.signedYear);
+  }, [viewSubjectId, eventoData, searchQuery, isBn]);
 
   const EVENTO_CLIPBOARD_KEY = '@study_evento_clipboard_v1';
 
@@ -493,12 +553,13 @@ export function Evento() {
     let currentEvents: string[] = [];
 
     for (const line of lines) {
-      const yearMatch = line.trim().match(/^\[(\d{1,4})\]$/);
+      const yearMatch = line.trim().match(/^\[(\d{1,4}(?:\s+(?:BC|AD))?)\]$/i);
       if (yearMatch) {
         if (currentYear && currentEvents.length > 0) {
           groups.push({ year: currentYear, events: currentEvents });
         }
-        currentYear = yearMatch[1];
+        const parsed = parseYearKey(yearMatch[1]);
+        currentYear = buildYearKey(String(parsed.num), parsed.era);
         currentEvents = [];
         continue;
       }
@@ -544,7 +605,9 @@ export function Evento() {
     if (structuredGroups && structuredGroups.length > 0) {
       const totalItems = structuredGroups.reduce((s, g) => s + g.events.length, 0);
       if (totalItems === 1) {
-        setYearInput(structuredGroups[0].year);
+        const parsed = parseYearKey(structuredGroups[0].year);
+        setYearInput(String(parsed.num));
+        setEraInput(parsed.era);
         setEventText(structuredGroups[0].events[0]);
         toast.success(isBn ? 'ইভেন্ট পেস্ট করা হয়েছে' : 'Event pasted');
         return;
@@ -636,7 +699,7 @@ export function Evento() {
               `<div class="ev-item"><span class="ev-num">${idx + 1}.</span><span class="ev-text">${escapeHtml(ev.text).replace(/\n/g, '<br/>')}</span></div>`,
           )
           .join('');
-        return `<tr><td class="year-cell">${escapeHtml(group.year)}</td><td class="events-cell">${eventsHtml}</td></tr>`;
+        return `<tr><td class="year-cell">${escapeHtml(group.displayLabel)}</td><td class="events-cell">${eventsHtml}</td></tr>`;
       })
       .join('');
 
@@ -657,7 +720,7 @@ export function Evento() {
   table.evento-table { width:100%; border-collapse:collapse; border:1.5px solid #cbd5e1; }
   table.evento-table th { background:#eef2ff; color:#1e1b4b; font-size:13px; font-weight:700; text-align:left; padding:10px 14px; border:1px solid #cbd5e1; }
   table.evento-table td { vertical-align:top; padding:10px 14px; border:1px solid #cbd5e1; font-size:13px; line-height:1.55; }
-  td.year-cell { width:100px; font-weight:700; color:#312e81; background:#f8fafc; white-space:nowrap; }
+  td.year-cell { width:175px; font-weight:700; color:#312e81; background:#f8fafc; white-space:nowrap; }
   .ev-item { display:flex; gap:6px; margin-bottom:6px; }
   .ev-item:last-child { margin-bottom:0; }
   .ev-num { font-weight:700; color:#4f46e5; flex-shrink:0; }
@@ -1059,7 +1122,7 @@ export function Evento() {
                       <table className="w-full border-collapse border border-slate-300 text-sm">
                         <thead>
                           <tr className="bg-indigo-50 text-indigo-950">
-                            <th className="border border-slate-300 px-3 py-2.5 text-left font-bold w-28 sm:w-32">
+                            <th className="border border-slate-300 px-3 py-2.5 text-left font-bold w-40 sm:w-48">
                               {isBn ? 'সাল' : 'Year'}
                             </th>
                             <th className="border border-slate-300 px-3 py-2.5 text-left font-bold">
@@ -1072,7 +1135,7 @@ export function Evento() {
                             <tr key={group.year} className="align-top hover:bg-slate-50/70">
                               <td className="border border-slate-300 px-2.5 sm:px-3 py-3 font-bold text-indigo-900 bg-slate-50/80 whitespace-nowrap">
                                 {editingYear?.oldYear === group.year ? (
-                                  <div className="flex flex-col gap-1.5 min-w-[78px]">
+                                  <div className="flex flex-col gap-1.5 min-w-[96px]">
                                     <input
                                       type="text"
                                       inputMode="numeric"
@@ -1087,6 +1150,32 @@ export function Evento() {
                                       autoFocus
                                       className="w-full px-1.5 py-1 rounded border border-indigo-400 bg-white text-indigo-950 text-xs font-bold focus:outline-none focus:ring-2 focus:ring-indigo-500"
                                     />
+                                    <div className="flex items-center gap-1">
+                                      <button
+                                        type="button"
+                                        onClick={() => setEditingYear({ ...editingYear, newEra: 'AD' })}
+                                        className={cn(
+                                          'flex-1 px-1 py-0.5 rounded text-[10px] font-bold border transition-colors',
+                                          editingYear.newEra === 'AD'
+                                            ? 'bg-indigo-600 text-white border-indigo-600'
+                                            : 'bg-white text-slate-600 border-slate-300',
+                                        )}
+                                      >
+                                        {isBn ? 'খ্রি.' : 'AD'}
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => setEditingYear({ ...editingYear, newEra: 'BC' })}
+                                        className={cn(
+                                          'flex-1 px-1 py-0.5 rounded text-[10px] font-bold border transition-colors',
+                                          editingYear.newEra === 'BC'
+                                            ? 'bg-indigo-600 text-white border-indigo-600'
+                                            : 'bg-white text-slate-600 border-slate-300',
+                                        )}
+                                      >
+                                        {isBn ? 'খ্রি.পূ.' : 'BC'}
+                                      </button>
+                                    </div>
                                     <div className="flex items-center gap-1">
                                       <button
                                         type="button"
@@ -1108,13 +1197,20 @@ export function Evento() {
                                   </div>
                                 ) : (
                                   <div className="flex items-center justify-between gap-2">
-                                    <span>{group.year}</span>
+                                    <span>{group.displayLabel}</span>
                                     {(canEditCurrentTab || canDeleteCurrentTab) && (
                                       <div className="flex items-center gap-0.5 shrink-0 opacity-80">
                                         {canEditCurrentTab && (
                                           <button
                                             type="button"
-                                            onClick={() => setEditingYear({ oldYear: group.year, newYear: group.year })}
+                                            onClick={() => {
+                                              const parsed = parseYearKey(group.year);
+                                              setEditingYear({
+                                                oldYear: group.year,
+                                                newYear: String(parsed.num),
+                                                newEra: parsed.era,
+                                              });
+                                            }}
                                             title={isBn ? 'সাল এডিট করুন' : 'Edit year'}
                                             className="p-1 rounded hover:bg-indigo-100 text-slate-500 hover:text-indigo-700"
                                           >
@@ -1283,26 +1379,29 @@ export function Evento() {
                 </div>
 
                 <div className="flex-1 overflow-y-auto p-5 flex flex-col gap-4">
-                  {/* Top Row: Custom Select Subject & Year side by side */}
-                  <div className="grid grid-cols-12 gap-3 shrink-0">
-                    <div className="col-span-7 relative" ref={subjectDropdownRef}>
-                      <label className="block text-xs font-semibold text-muted-foreground mb-1.5">
-                        {isBn ? 'সাবজেক্ট সিলেক্ট করুন' : 'Select Subject'}
+                  {/* Top Row: Select Subject, Year, and Era (AD / BC) */}
+                  <div className="grid grid-cols-12 gap-2.5 shrink-0">
+                    <div className="col-span-5 relative" ref={subjectDropdownRef}>
+                      <label className="block text-xs font-semibold text-muted-foreground mb-1.5 truncate">
+                        {isBn ? 'সাবজেক্ট' : 'Select Subject'}
                       </label>
                       <button
                         type="button"
-                        onClick={() => setSubjectDropdownOpen(o => !o)}
-                        className="w-full h-11 px-3.5 rounded-xl border border-border bg-background text-sm text-foreground flex items-center justify-between gap-2 focus:outline-none focus:ring-2 focus:ring-primary/40 hover:border-primary/50 transition-colors"
+                        onClick={() => {
+                          setSubjectDropdownOpen(o => !o);
+                          setEraDropdownOpen(false);
+                        }}
+                        className="w-full h-11 px-3 rounded-xl border border-border bg-background text-xs sm:text-sm text-foreground flex items-center justify-between gap-1.5 focus:outline-none focus:ring-2 focus:ring-primary/40 hover:border-primary/50 transition-colors"
                       >
-                        <span className={cn('truncate', !selectedSubjectObj && 'text-muted-foreground')}>
+                        <span className={cn('truncate', !selectedSubjectObj && 'text-muted-foreground/45')}>
                           {selectedSubjectObj
                             ? selectedSubjectObj.title
                             : isBn
-                              ? '-- সিলেক্ট --'
-                              : '-- Select --'}
+                              ? 'সিলেক্ট'
+                              : 'Select'}
                         </span>
                         <ChevronDown
-                          size={16}
+                          size={15}
                           className={cn(
                             'text-muted-foreground shrink-0 transition-transform duration-200',
                             subjectDropdownOpen && 'rotate-180 text-primary',
@@ -1317,7 +1416,7 @@ export function Evento() {
                             animate={{ opacity: 1, y: 0 }}
                             exit={{ opacity: 0, y: -4 }}
                             transition={{ duration: 0.15 }}
-                            className="absolute left-0 right-0 mt-1.5 z-30 rounded-xl border border-border bg-card shadow-xl max-h-52 overflow-y-auto py-1"
+                            className="absolute left-0 right-0 mt-1.5 z-30 rounded-xl border border-border bg-card shadow-xl max-h-52 overflow-y-auto py-1 min-w-[160px]"
                           >
                             {subjects.length === 0 ? (
                               <div className="px-3.5 py-2.5 text-xs text-muted-foreground">
@@ -1352,9 +1451,9 @@ export function Evento() {
                       </AnimatePresence>
                     </div>
 
-                    <div className="col-span-5">
-                      <label className="block text-xs font-semibold text-muted-foreground mb-1.5">
-                        {isBn ? 'সাল (Year)' : 'Year'}
+                    <div className="col-span-3">
+                      <label className="block text-xs font-semibold text-muted-foreground mb-1.5 truncate">
+                        {isBn ? 'সাল লিখুন' : 'Type year'}
                       </label>
                       <input
                         type="text"
@@ -1363,8 +1462,78 @@ export function Evento() {
                         value={yearInput}
                         onChange={e => setYearInput(e.target.value.replace(/[^0-9]/g, ''))}
                         placeholder="1947"
-                        className="w-full h-11 px-3.5 rounded-xl border border-border bg-background text-sm text-foreground font-semibold focus:outline-none focus:ring-2 focus:ring-primary/40"
+                        className="w-full h-11 px-2.5 rounded-xl border border-border bg-background text-xs sm:text-sm text-foreground font-semibold placeholder:font-normal placeholder:text-muted-foreground/45 focus:outline-none focus:ring-2 focus:ring-primary/40"
                       />
+                    </div>
+
+                    <div className="col-span-4 relative" ref={eraDropdownRef}>
+                      <label className="block text-xs font-semibold text-muted-foreground mb-1.5 truncate">
+                        {isBn ? 'সিলেক্ট (AD/BC)' : 'Select (AD/BC)'}
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEraDropdownOpen(o => !o);
+                          setSubjectDropdownOpen(false);
+                        }}
+                        className="w-full h-11 px-2.5 rounded-xl border border-border bg-background text-xs sm:text-sm text-foreground flex items-center justify-between gap-1 focus:outline-none focus:ring-2 focus:ring-primary/40 hover:border-primary/50 transition-colors"
+                      >
+                        <span className={cn('truncate', !eraInput && 'text-muted-foreground/45')}>
+                          {eraInput === 'AD'
+                            ? 'খ্রিষ্টাব্দ (AD)'
+                            : eraInput === 'BC'
+                              ? 'খ্রিস্টপূর্ব (BC)'
+                              : isBn
+                                ? 'সিলেক্ট'
+                                : 'Select'}
+                        </span>
+                        <ChevronDown
+                          size={15}
+                          className={cn(
+                            'text-muted-foreground shrink-0 transition-transform duration-200',
+                            eraDropdownOpen && 'rotate-180 text-primary',
+                          )}
+                        />
+                      </button>
+
+                      <AnimatePresence>
+                        {eraDropdownOpen && (
+                          <motion.div
+                            initial={{ opacity: 0, y: -4 }}
+                            animate={{ opacity: 1, y: 0 }}
+                            exit={{ opacity: 0, y: -4 }}
+                            transition={{ duration: 0.15 }}
+                            className="absolute right-0 mt-1.5 z-30 rounded-xl border border-border bg-card shadow-xl py-1 min-w-[155px]"
+                          >
+                            {(['AD', 'BC'] as EventEra[]).map(eraOpt => {
+                              const isSel = eraInput === eraOpt;
+                              const label =
+                                eraOpt === 'AD'
+                                  ? 'খ্রিষ্টাব্দ (AD)'
+                                  : 'খ্রিস্টপূর্ব (BC)';
+                              return (
+                                <button
+                                  key={eraOpt}
+                                  type="button"
+                                  onClick={() => {
+                                    setEraInput(eraOpt);
+                                    setEraDropdownOpen(false);
+                                  }}
+                                  className={cn(
+                                    'w-full px-3.5 py-2.5 text-left text-xs sm:text-sm flex items-center justify-between gap-2 transition-colors',
+                                    isSel
+                                      ? 'bg-primary/10 text-primary font-semibold'
+                                      : 'text-foreground hover:bg-secondary/70',
+                                  )}
+                                >
+                                  <span className="whitespace-nowrap">{label}</span>
+                                  {isSel && <Check size={14} className="shrink-0 text-primary" />}
+                                </button>
+                              );
+                            })}
+                          </motion.div>
+                        )}
+                      </AnimatePresence>
                     </div>
                   </div>
 
@@ -1382,7 +1551,7 @@ export function Evento() {
                           : 'Write the event related to this subject and year...'
                       }
                       wrap="soft"
-                      className="flex-1 w-full p-3.5 rounded-2xl border border-border bg-background text-sm text-foreground leading-relaxed whitespace-pre-wrap break-words focus:outline-none focus:ring-2 focus:ring-primary/40 resize-none"
+                      className="flex-1 w-full p-3.5 rounded-2xl border border-border bg-background text-sm text-foreground placeholder:text-muted-foreground/45 leading-relaxed whitespace-pre-wrap break-words focus:outline-none focus:ring-2 focus:ring-primary/40 resize-none"
                     />
                   </div>
                 </div>
@@ -1423,8 +1592,8 @@ export function Evento() {
         message={
           confirmDeleteEvent
             ? isBn
-              ? `আপনি কি নিশ্চিত যে "${confirmDeleteEvent.year}" সালের এই ইভেন্টটি মুছে ফেলতে চান?`
-              : `Are you sure you want to delete this event from ${confirmDeleteEvent.year}?`
+              ? `আপনি কি নিশ্চিত যে "${formatYearDisplay(confirmDeleteEvent.year, isBn)}" সালের এই ইভেন্টটি মুছে ফেলতে চান?`
+              : `Are you sure you want to delete this event from ${formatYearDisplay(confirmDeleteEvent.year, isBn)}?`
             : ''
         }
         confirmText={isBn ? 'ডিলিট' : 'Delete'}
@@ -1445,8 +1614,8 @@ export function Evento() {
         message={
           confirmDeleteYear
             ? isBn
-              ? `আপনি কি নিশ্চিত যে "${confirmDeleteYear}" সাল এবং এর ভেতরের সব ইভেন্ট মুছে ফেলতে চান?`
-              : `Are you sure you want to delete year ${confirmDeleteYear} and all its events?`
+              ? `আপনি কি নিশ্চিত যে "${formatYearDisplay(confirmDeleteYear, isBn)}" এবং এর ভেতরের সব ইভেন্ট মুছে ফেলতে চান?`
+              : `Are you sure you want to delete ${formatYearDisplay(confirmDeleteYear, isBn)} and all its events?`
             : ''
         }
         confirmText={isBn ? 'ডিলিট' : 'Delete'}

@@ -376,7 +376,7 @@ export function Progress({ mode = 'progress' }: { mode?: 'profile' | 'progress' 
   const isProfileView = mode === 'profile';
   const isProgressView = mode === 'progress';
   const [infoModal, setInfoModal] = useState<'help' | 'about' | 'privacy' | null>(null);
-  const { user, logout, updateProfile, updateProfilePhoto } = useAuth();
+  const { user, logout, updateProfile, updateProfilePhoto, deleteProfilePhoto } = useAuth();
   const { subjects, settings, setCourseStartDate, setTimezone, setGlobalNoteSize, dataLoaded } = useStudy();
   const { courses, deletedCourses, activeCourseId, activeCourse, createCourse, switchCourse, renameCourse, deleteCourse, restoreCourse, permanentlyDeleteCourse, sharedCoursesMeta } = useCourse();
   const { t, lang, setLang } = useLang();
@@ -391,8 +391,13 @@ export function Progress({ mode = 'progress' }: { mode?: 'profile' | 'progress' 
   const [profileSaving, setProfileSaving] = useState(false);
   const [photoUploading, setPhotoUploading] = useState(false);
   const [photoMsg, setPhotoMsg] = useState('');
+  const [confirmDeletePhoto, setConfirmDeletePhoto] = useState(false);
   const [avatarError, setAvatarError] = useState(false);
   const [modalAvatarError, setModalAvatarError] = useState(false);
+  useEffect(() => {
+    setAvatarError(false);
+    setModalAvatarError(false);
+  }, [user?.photoURL]);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   // Course management
@@ -565,6 +570,19 @@ export function Progress({ mode = 'progress' }: { mode?: 'profile' | 'progress' 
     } finally {
       setPhotoUploading(false);
       if (fileInputRef.current) fileInputRef.current.value = '';
+    }
+  };
+
+  const handleDeletePhoto = async () => {
+    setPhotoUploading(true);
+    setPhotoMsg('');
+    try {
+      await deleteProfilePhoto();
+      setPhotoMsg(lang === 'bn' ? 'প্রোফাইল ফটো মুছে ফেলা হয়েছে' : 'Profile photo removed');
+    } catch {
+      setPhotoMsg(lang === 'bn' ? 'ফটো ডিলিট করতে সমস্যা হয়েছে' : 'Failed to remove photo');
+    } finally {
+      setPhotoUploading(false);
     }
   };
 
@@ -1314,17 +1332,30 @@ export function Progress({ mode = 'progress' }: { mode?: 'profile' | 'progress' 
               className="hidden"
               onChange={handlePhotoChange}
             />
-            <Button
-              variant="outline"
-              className="text-xs py-2 px-4 h-auto"
-              onClick={() => fileInputRef.current?.click()}
-              disabled={photoUploading}
-            >
-              <Camera size={13} className="mr-1.5" />
-              {user?.photoURL ? t('changePhoto') : t('uploadPhoto')}
-            </Button>
+            <div className="flex flex-wrap items-center justify-center gap-2">
+              <Button
+                variant="outline"
+                className="text-xs py-2 px-4 h-auto"
+                onClick={() => fileInputRef.current?.click()}
+                disabled={photoUploading}
+              >
+                <Camera size={13} className="mr-1.5" />
+                {user?.photoURL ? t('changePhoto') : t('uploadPhoto')}
+              </Button>
+              {user?.photoURL && (
+                <Button
+                  variant="outline"
+                  className="text-xs py-2 px-3.5 h-auto border-destructive/40 text-destructive hover:bg-destructive/10"
+                  onClick={() => setConfirmDeletePhoto(true)}
+                  disabled={photoUploading}
+                >
+                  <Trash2 size={13} className="mr-1.5" />
+                  {lang === 'bn' ? 'ফটো ডিলিট' : 'Delete Photo'}
+                </Button>
+              )}
+            </div>
             {photoMsg && (
-              <p className={`text-xs text-center ${photoMsg.includes(t('photoUpdated')) ? 'text-green-600' : 'text-destructive'}`}>
+              <p className={`text-xs text-center ${photoMsg.includes(t('photoUpdated')) || photoMsg.includes('মুছে ফেলা হয়েছে') || photoMsg.includes('removed') ? 'text-green-600' : 'text-destructive'}`}>
                 {photoMsg}
               </p>
             )}
@@ -1403,6 +1434,22 @@ export function Progress({ mode = 'progress' }: { mode?: 'profile' | 'progress' 
           </Button>
         </div>
       </Modal>
+
+      {/* Delete Profile Photo Confirmation Modal (rendered after Profile Modal so it stacks on top) */}
+      <ConfirmModal
+        isOpen={confirmDeletePhoto}
+        onClose={() => setConfirmDeletePhoto(false)}
+        onConfirm={() => { void handleDeletePhoto(); }}
+        title={lang === 'bn' ? 'প্রোফাইল ফটো ডিলিট করবেন ?' : 'Delete Profile Photo ?'}
+        message={
+          lang === 'bn'
+            ? 'আপনি কি নিশ্চিত যে আপনার প্রোফাইল ফটোটি মুছে ফেলতে চান?'
+            : 'Are you sure you want to delete your profile photo?'
+        }
+        confirmText={lang === 'bn' ? 'ডিলিট' : 'Delete'}
+        cancelText={lang === 'bn' ? 'বাতিল' : 'Cancel'}
+        isDanger
+      />
 
       {/* Settings Modal */}
       <Modal isOpen={modals.settings} onClose={() => setModals({ ...modals, settings: false })} title={t('settings')} align="bottom" icon={Settings}>

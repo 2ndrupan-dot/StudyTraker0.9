@@ -19,7 +19,7 @@ import {
 } from 'firebase/auth';
 import { Capacitor } from '@capacitor/core';
 import { FirebaseAuthentication } from '@capacitor-firebase/authentication';
-import { doc, getDoc, getDocFromServer, onSnapshot } from 'firebase/firestore';
+import { deleteField, doc, getDoc, getDocFromServer, onSnapshot } from 'firebase/firestore';
 import { setDoc, setDocQuietly, trackSave } from '@/lib/saveStatus';
 import { auth, db, googleProvider } from '@/lib/firebase';
 import { toast } from 'sonner';
@@ -135,6 +135,7 @@ interface AuthContextType {
   logout: () => Promise<void>;
   updateProfile: (name: string, currentPass: string, newPass?: string) => Promise<void>;
   updateProfilePhoto: (file: File) => Promise<void>;
+  deleteProfilePhoto: () => Promise<void>;
   signInWithGoogle: () => Promise<void>;
   resetPassword: (email: string) => Promise<void>;
   error: string;
@@ -143,41 +144,63 @@ interface AuthContextType {
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
-// Compress image to base64 using canvas (max ~30KB for Firestore)
+// Compress image to base64 using canvas (~8-15KB for fast Firestore sync)
 async function compressImageToBase64(file: File): Promise<string> {
+  const SIZE = 192; // px — crisp for avatars, 2-3x smaller payload for Firestore
+  const canvas = document.createElement('canvas');
+  canvas.width = SIZE;
+  canvas.height = SIZE;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('Canvas not supported');
+
+  // Fast path: createImageBitmap decodes & downscales off the main thread without FileReader base64 overhead
+  if (typeof createImageBitmap === 'function') {
+    try {
+      const probe = await createImageBitmap(file);
+      const ratio = Math.max(SIZE / probe.width, SIZE / probe.height);
+      const w = probe.width * ratio;
+      const h = probe.height * ratio;
+      ctx.drawImage(probe, (SIZE - w) / 2, (SIZE - h) / 2, w, h);
+      probe.close?.();
+      return canvas.toDataURL('image/jpeg', 0.72);
+    } catch {
+      // Fall back to ObjectURL + Image below (e.g., unsupported format / browser quirk)
+    }
+  }
+
   return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = e => {
-      const img = new Image();
-      img.onload = () => {
-        const SIZE = 240; // px — small enough for Firestore (< 30KB)
-        const canvas = document.createElement('canvas');
-        canvas.width = SIZE;
-        canvas.height = SIZE;
-        const ctx = canvas.getContext('2d')!;
-        // Centre-crop to square
+    const objectUrl = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      try {
         const ratio = Math.max(SIZE / img.width, SIZE / img.height);
         const w = img.width * ratio;
         const h = img.height * ratio;
         ctx.drawImage(img, (SIZE - w) / 2, (SIZE - h) / 2, w, h);
-        resolve(canvas.toDataURL('image/jpeg', 0.75));
-      };
-      img.onerror = reject;
-      img.src = e.target?.result as string;
+        resolve(canvas.toDataURL('image/jpeg', 0.72));
+      } finally {
+        URL.revokeObjectURL(objectUrl);
+      }
     };
-    reader.onerror = reject;
-    reader.readAsDataURL(file);
+    img.onerror = err => {
+      URL.revokeObjectURL(objectUrl);
+      reject(err);
+    };
+    img.src = objectUrl;
   });
 }
 
 // Load custom photo from Firestore profile doc
 const PHOTO_CACHE_PREFIX = '@study_profile_photo_';
+const PHOTO_DELETED_SENTINEL = '__NONE__';
 
-function getCachedPhoto(uid: string): string | undefined {
+function getCachedPhotoState(uid: string): { photo?: string; deleted: boolean } {
   try {
-    return localStorage.getItem(PHOTO_CACHE_PREFIX + uid) || undefined;
+    const val = localStorage.getItem(PHOTO_CACHE_PREFIX + uid);
+    if (val === PHOTO_DELETED_SENTINEL) return { photo: undefined, deleted: true };
+    return { photo: val || undefined, deleted: false };
   } catch {
-    return undefined;
+    return { photo: undefined, deleted: false };
   }
 }
 
@@ -187,20 +210,37 @@ function setCachedPhoto(uid: string, photo: string) {
   } catch {}
 }
 
-async function loadPhotoFromFirestore(uid: string): Promise<string | undefined> {
+function markCachedPhotoDeleted(uid: string) {
+  try {
+    localStorage.setItem(PHOTO_CACHE_PREFIX + uid, PHOTO_DELETED_SENTINEL);
+  } catch {}
+}
+
+function clearCachedPhoto(uid: string) {
+  try {
+    localStorage.removeItem(PHOTO_CACHE_PREFIX + uid);
+  } catch {}
+}
+
+async function loadPhotoFromFirestore(uid: string): Promise<{ photo?: string; deleted?: boolean }> {
   try {
     const snap = await getDoc(doc(db, 'users', uid, 'profile', 'main'));
-    if (snap.exists()) return snap.data().photoBase64 as string | undefined;
+    if (snap.exists()) {
+      const data = snap.data();
+      if (data.photoDeleted === true) return { photo: undefined, deleted: true };
+      return { photo: (data.photoBase64 as string | undefined) || undefined, deleted: false };
+    }
   } catch { /* Firestore not enabled yet, ignore */ }
-  return undefined;
+  return {};
 }
 
 function mapFirebaseUser(fbUser: FirebaseUser): AppUser {
+  const cached = getCachedPhotoState(fbUser.uid);
   return {
     id: fbUser.uid,
     name: fbUser.displayName || fbUser.email?.split('@')[0] || 'User',
     email: (fbUser.email || '').trim().toLowerCase(),
-    photoURL: getCachedPhoto(fbUser.uid) || fbUser.photoURL || undefined,
+    photoURL: cached.deleted ? undefined : (cached.photo || fbUser.photoURL || undefined),
   };
 }
 
@@ -394,8 +434,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!user) return;
     let active = true;
-    loadPhotoFromFirestore(user.id).then(photo => {
-      if (!active || !photo) return;
+    loadPhotoFromFirestore(user.id).then(({ photo, deleted }) => {
+      if (!active) return;
+      if (deleted) {
+        markCachedPhotoDeleted(user.id);
+        setUser(prev => {
+          if (!prev || prev.id !== user.id || prev.photoURL === undefined) return prev;
+          return { ...prev, photoURL: undefined };
+        });
+        return;
+      }
+      if (!photo) return;
       setCachedPhoto(user.id, photo);
       setUser(prev => {
         if (!prev || prev.id !== user.id || prev.photoURL === photo) return prev;
@@ -599,15 +648,62 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const fbUser = auth.currentUser;
     if (!fbUser) throw new Error('Not authenticated');
 
-    // Compress to ~30KB base64 then store in Firestore (free, no Storage needed)
+    const prevCached = getCachedPhotoState(fbUser.uid);
+    const prevPhoto = user?.photoURL;
+
+    // Fast client-side compress (~8-15KB), show immediately in UI, and await
+    // tracked Firestore setDoc so Syncing... -> Saved reflects real server save.
     const base64 = await compressImageToBase64(file);
-    await setDoc(
-      doc(db, 'users', fbUser.uid, 'profile', 'main'),
-      { photoBase64: base64 },
-      { merge: true }
-    );
     setCachedPhoto(fbUser.uid, base64);
     setUser(prev => prev ? { ...prev, photoURL: base64 } : prev);
+
+    try {
+      await setDoc(
+        doc(db, 'users', fbUser.uid, 'profile', 'main'),
+        { photoBase64: base64, photoDeleted: false },
+        { merge: true }
+      );
+    } catch (err) {
+      if (prevCached.deleted) {
+        markCachedPhotoDeleted(fbUser.uid);
+      } else if (prevCached.photo) {
+        setCachedPhoto(fbUser.uid, prevCached.photo);
+      } else {
+        clearCachedPhoto(fbUser.uid);
+      }
+      setUser(prev => prev ? { ...prev, photoURL: prevPhoto } : prev);
+      throw err;
+    }
+  };
+
+  const deleteProfilePhoto = async () => {
+    const fbUser = auth.currentUser;
+    if (!fbUser) throw new Error('Not authenticated');
+
+    const prevCached = getCachedPhotoState(fbUser.uid);
+    const prevPhoto = user?.photoURL;
+
+    markCachedPhotoDeleted(fbUser.uid);
+    setUser(prev => prev ? { ...prev, photoURL: undefined } : prev);
+
+    try {
+      await setDoc(
+        doc(db, 'users', fbUser.uid, 'profile', 'main'),
+        { photoBase64: deleteField(), photoDeleted: true },
+        { merge: true }
+      );
+      firebaseUpdateProfile(fbUser, { photoURL: '' }).catch(() => {});
+    } catch (err) {
+      if (prevCached.deleted) {
+        markCachedPhotoDeleted(fbUser.uid);
+      } else if (prevCached.photo) {
+        setCachedPhoto(fbUser.uid, prevCached.photo);
+      } else {
+        clearCachedPhoto(fbUser.uid);
+      }
+      setUser(prev => prev ? { ...prev, photoURL: prevPhoto } : prev);
+      throw err;
+    }
   };
 
   return (
@@ -623,6 +719,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       logout,
       updateProfile,
       updateProfilePhoto,
+      deleteProfilePhoto,
       signInWithGoogle,
       resetPassword,
       error,

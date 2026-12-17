@@ -1709,29 +1709,6 @@ export function Subjects() {
           </SortableContext>
         </DndContext>
         )}
-
-        {subjects.length === 0 && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            className="text-center py-16 text-muted-foreground"
-          >
-            <BookOpen size={48} className="mx-auto mb-4 opacity-30" />
-            <p className="font-semibold text-lg opacity-60 mb-3">{t('addSubject')}</p>
-            {canAddItems && (
-              <div className="flex flex-wrap items-center justify-center gap-2">
-                <Button onClick={() => openAdd('subject', {})} className="px-4 py-2 text-xs">
-                  <Plus size={14} className="mr-1" /> {t('addSubject')}
-                </Button>
-                {canPasteSubjectsHere && (
-                  <Button onClick={handlePasteSubject} variant="outline" className="px-4 py-2 text-xs border-purple-400/50 text-purple-600 dark:text-purple-400 hover:bg-purple-500/10">
-                    <ClipboardPaste size={14} className="mr-1" /> {lang === 'bn' ? 'পেস্ট সাবজেক্ট' : 'Paste Subject'}
-                  </Button>
-                )}
-              </div>
-            )}
-          </motion.div>
-        )}
       </div>
 
       {/* Add / Edit Modal */}

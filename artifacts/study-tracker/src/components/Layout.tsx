@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useLocation } from 'wouter';
-import { Target, BookOpen, CheckCircle2, GraduationCap, Cloud, CloudOff, WifiOff, AlertCircle, Search, Download, Share2, Check, FileText, User as UserIcon, Headset, ClipboardList, CalendarClock, X, RotateCcw } from 'lucide-react';
+import { Target, BookOpen, BookMarked, CheckCircle2, GraduationCap, Cloud, CloudOff, WifiOff, AlertCircle, Search, Download, Share2, Check, FileText, User as UserIcon, Headset, ClipboardList, CalendarClock, X, RotateCcw } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useLang } from '@/context/LangContext';
 import { useStudy } from '@/context/StudyContext';
@@ -774,6 +774,7 @@ function SideNav({ onSearch }: { onSearch: () => void }) {
     { path: '/notes', icon: FileText, label: t('notesTab') },
     { path: '/test', icon: ClipboardList, label: t('testTab') },
     { path: '/evento', icon: CalendarClock, label: 'Events' },
+    { path: '/lithub', icon: BookMarked, label: 'LitHub' },
     { path: '/progress', icon: UserIcon, label: t('profileTab') },
   ];
 
@@ -925,6 +926,7 @@ function BottomNav({ onSearchClick }: { onSearchClick: () => void }) {
     { path: '/notes',    icon: FileText,      label: t('notesTab') },
     { path: '/test',     icon: ClipboardList, label: t('testTab') },
     { path: '/evento',   icon: CalendarClock, label: 'Events' },
+    { path: '/lithub',   icon: BookMarked,    label: 'LitHub' },
     { path: '/progress', icon: UserIcon,      label: t('profileTab') },
   ];
 
@@ -964,7 +966,7 @@ function BottomNav({ onSearchClick }: { onSearchClick: () => void }) {
                 ) : (
                   <Icon size={22} className="text-muted-foreground transition-all duration-300" strokeWidth={2} />
                 )}
-                <span className={cn("text-[10px] font-semibold transition-colors", isActive ? "text-gradient" : "text-muted-foreground")}>
+                <span className={cn("text-[9.5px] sm:text-[10px] font-semibold transition-colors whitespace-nowrap", isActive ? "text-gradient" : "text-muted-foreground")}>
                   {tab.label}
                 </span>
               </button>

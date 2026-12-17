@@ -73,6 +73,7 @@ interface CourseSnapshot {
   notesJson: string; // JSON.stringify({ notes: Record<string,string>, overallNote: string })
   testDecksJson?: string; // JSON.stringify(Record<subjectId, TestCard[]>)
   eventoJson?: string; // JSON.stringify(Record<subjectId, Record<year, EventoItem[]>>)
+  lithubJson?: string; // JSON.stringify(Record<subjectId, LitHubItem[]>)
 }
 
 export interface ShareRequest {
@@ -671,7 +672,7 @@ export function AdminProvider({ children }: { children: ReactNode }) {
         // exceeding Firestore's 1 MB per-document limit.  For backward
         // compatibility, we fall back to the legacy inline fields if the
         // sub-documents are absent.
-        const courseSnapshot = data.courseSnapshot as { studyData?: Record<string, unknown>; notesJson?: string; testDecksJson?: string; eventoJson?: string } | undefined;
+        const courseSnapshot = data.courseSnapshot as { studyData?: Record<string, unknown>; notesJson?: string; testDecksJson?: string; eventoJson?: string; lithubJson?: string } | undefined;
         const syncStudyData = courseSnapshot?.studyData;
         if (!syncStudyData) continue;
 
@@ -684,18 +685,21 @@ export function AdminProvider({ children }: { children: ReactNode }) {
             let syncNotesJson: string | undefined = courseSnapshot?.notesJson || undefined;
             let syncTestDecksJson: string | undefined = courseSnapshot?.testDecksJson || undefined;
             let syncEventoJson: string | undefined = courseSnapshot?.eventoJson || undefined;
+            let syncLitHubJson: string | undefined = courseSnapshot?.lithubJson || undefined;
             try {
               const syncPayloadsCol = collection(db, 'shareRequests', shareId, 'syncPayloads');
-              const [notesSnap, testDecksSnap, eventoSnap] = await Promise.all([
+              const [notesSnap, testDecksSnap, eventoSnap, lithubSnap] = await Promise.all([
                 getDoc(doc(syncPayloadsCol, 'notes')),
                 getDoc(doc(syncPayloadsCol, 'testDecks')),
                 getDoc(doc(syncPayloadsCol, 'evento')),
+                getDoc(doc(syncPayloadsCol, 'lithub')),
               ]);
               if (notesSnap.exists()) {
                 syncNotesJson = (await readSyncPayloadNotes(syncPayloadsCol, notesSnap)) || syncNotesJson;
               }
               if (testDecksSnap.exists()) syncTestDecksJson = (testDecksSnap.data().testDecksJson as string) || syncTestDecksJson;
               if (eventoSnap.exists()) syncEventoJson = (eventoSnap.data().eventoJson as string) || syncEventoJson;
+              if (lithubSnap.exists()) syncLitHubJson = (lithubSnap.data().lithubJson as string) || syncLitHubJson;
             } catch { /* network error — fall back to legacy inline data */ }
 
             // Fetch the user's current studyData to preserve their progress
@@ -786,6 +790,21 @@ export function AdminProvider({ children }: { children: ReactNode }) {
                   detail: { shareId, courseEvents: courseEventsMap },
                 }));
               } catch { /* best-effort — evento sync failure is non-fatal */ }
+            }
+
+            // Write Course LitHub if provided — merge: true preserves user's personalItems & extraItems
+            if (syncLitHubJson) {
+              try {
+                const courseItemsMap = JSON.parse(syncLitHubJson) as Record<string, unknown>;
+                await setDocQuietly(
+                  doc(db, 'users', uid, 'lithubData', shareId),
+                  { courseItems: courseItemsMap, updatedAt: Date.now() },
+                  { merge: true },
+                );
+                window.dispatchEvent(new CustomEvent('lithub-livesync', {
+                  detail: { shareId, courseItems: courseItemsMap },
+                }));
+              } catch { /* best-effort — lithub sync failure is non-fatal */ }
             }
 
             // Also dispatch a synchronous window event so StudyContext can update
@@ -1130,6 +1149,21 @@ export function AdminProvider({ children }: { children: ReactNode }) {
         // when top-level undefined keys are already removed. JSON round-trip
         // silently drops undefined keys at every depth level, which is exactly
         // what we need.
+        // Read Course LitHub for the course (users/{uid}/lithubData/{courseId})
+        let courseLitHubMap: Record<string, unknown> = {};
+        try {
+          const lithubSnap = await getDoc(doc(db, 'users', user.id, 'lithubData', params.courseId));
+          if (lithubSnap.exists()) {
+            const lhData = lithubSnap.data() as { courseItems?: Record<string, unknown> };
+            const rawCourseItems = lhData.courseItems ?? {};
+            for (const [subjId, items] of Object.entries(rawCourseItems)) {
+              if (!params.sharedSubjectIds || params.sharedSubjectIds.includes(subjId)) {
+                courseLitHubMap[subjId] = items;
+              }
+            }
+          }
+        } catch { /* best-effort — missing lithub data is not fatal */ }
+
         const cleanStudyData = JSON.parse(JSON.stringify(studyDataForSnapshotNoTemp)) as Record<string, unknown>;
 
         const snapshot: CourseSnapshot = {
@@ -1137,6 +1171,7 @@ export function AdminProvider({ children }: { children: ReactNode }) {
           notesJson: JSON.stringify({ notes: notesMap, overallNote }),
           testDecksJson: JSON.stringify(testDecksMap),
           eventoJson: JSON.stringify(courseEventoMap),
+          lithubJson: JSON.stringify(courseLitHubMap),
         };
         payload.courseSnapshot = snapshot;
       } catch {
@@ -1485,6 +1520,18 @@ export function AdminProvider({ children }: { children: ReactNode }) {
               { merge: true },
             );
           } catch { /* best-effort — evento data not critical for course access */ }
+        }
+
+        // 4c. Write Course LitHub data so the LitHub section is available
+        if (snapshot.lithubJson) {
+          try {
+            const courseItemsMap = JSON.parse(snapshot.lithubJson) as Record<string, unknown>;
+            await setDoc(
+              doc(db, 'users', user.id, 'lithubData', newCourseId),
+              { courseItems: courseItemsMap, updatedAt: ts },
+              { merge: true },
+            );
+          } catch { /* best-effort — lithub data not critical for course access */ }
         }
 
         // 5. Write shared-course metadata so permission checks can find it later

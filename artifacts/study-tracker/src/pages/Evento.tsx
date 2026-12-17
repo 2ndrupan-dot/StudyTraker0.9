@@ -692,15 +692,17 @@ export function Evento() {
     const footerInner = `${createdBySpan}${whatsAppSpan}${websiteSpan}${printedBySpan}`;
 
     const rowsHtml = sortedYearGroups
-      .map(group => {
-        const eventsHtml = group.events
-          .map(
-            (ev, idx) =>
-              `<div class="ev-item"><span class="ev-num">${idx + 1}.</span><span class="ev-text">${escapeHtml(ev.text).replace(/\n/g, '<br/>')}</span></div>`,
-          )
-          .join('');
-        return `<tr><td class="year-cell">${escapeHtml(group.displayLabel)}</td><td class="events-cell">${eventsHtml}</td></tr>`;
-      })
+      .map(group =>
+        group.events
+          .map((ev, idx) => {
+            const yearCell =
+              idx === 0
+                ? `<td class="year-cell" rowspan="${group.events.length}">${escapeHtml(group.displayLabel)}</td>`
+                : '';
+            return `<tr>${yearCell}<td class="events-cell"><div class="ev-item"><span class="ev-num">${idx + 1}.</span><span class="ev-text">${escapeHtml(ev.text).replace(/\n/g, '<br/>')}</span></div></td></tr>`;
+          })
+          .join(''),
+      )
       .join('');
 
     const html = `<!DOCTYPE html>
@@ -1131,113 +1133,118 @@ export function Evento() {
                           </tr>
                         </thead>
                         <tbody>
-                          {sortedYearGroups.map(group => (
-                            <tr key={group.year} className="align-top hover:bg-slate-50/70">
-                              <td className="border border-slate-300 px-2.5 sm:px-3 py-3 font-bold text-indigo-900 bg-slate-50/80 whitespace-nowrap">
-                                {editingYear?.oldYear === group.year ? (
-                                  <div className="flex flex-col gap-1.5 min-w-[96px]">
-                                    <input
-                                      type="text"
-                                      inputMode="numeric"
-                                      maxLength={4}
-                                      value={editingYear.newYear}
-                                      onChange={e =>
-                                        setEditingYear({
-                                          ...editingYear,
-                                          newYear: e.target.value.replace(/[^0-9]/g, ''),
-                                        })
-                                      }
-                                      autoFocus
-                                      className="w-full px-1.5 py-1 rounded border border-indigo-400 bg-white text-indigo-950 text-xs font-bold focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                                    />
-                                    <div className="flex items-center gap-1">
-                                      <button
-                                        type="button"
-                                        onClick={() => setEditingYear({ ...editingYear, newEra: 'AD' })}
-                                        className={cn(
-                                          'flex-1 px-1 py-0.5 rounded text-[10px] font-bold border transition-colors',
-                                          editingYear.newEra === 'AD'
-                                            ? 'bg-indigo-600 text-white border-indigo-600'
-                                            : 'bg-white text-slate-600 border-slate-300',
-                                        )}
-                                      >
-                                        {isBn ? 'খ্রি.' : 'AD'}
-                                      </button>
-                                      <button
-                                        type="button"
-                                        onClick={() => setEditingYear({ ...editingYear, newEra: 'BC' })}
-                                        className={cn(
-                                          'flex-1 px-1 py-0.5 rounded text-[10px] font-bold border transition-colors',
-                                          editingYear.newEra === 'BC'
-                                            ? 'bg-indigo-600 text-white border-indigo-600'
-                                            : 'bg-white text-slate-600 border-slate-300',
-                                        )}
-                                      >
-                                        {isBn ? 'খ্রি.পূ.' : 'BC'}
-                                      </button>
-                                    </div>
-                                    <div className="flex items-center gap-1">
-                                      <button
-                                        type="button"
-                                        onClick={handleSaveEditedYear}
-                                        title={isBn ? 'সেভ' : 'Save'}
-                                        className="p-1 rounded bg-emerald-600 text-white hover:bg-emerald-700"
-                                      >
-                                        <Check size={11} />
-                                      </button>
-                                      <button
-                                        type="button"
-                                        onClick={() => setEditingYear(null)}
-                                        title={isBn ? 'বাতিল' : 'Cancel'}
-                                        className="p-1 rounded bg-slate-200 text-slate-700 hover:bg-slate-300"
-                                      >
-                                        <X size={11} />
-                                      </button>
-                                    </div>
-                                  </div>
-                                ) : (
-                                  <div className="flex items-center justify-between gap-2">
-                                    <span>{group.displayLabel}</span>
-                                    {(canEditCurrentTab || canDeleteCurrentTab) && (
-                                      <div className="flex items-center gap-0.5 shrink-0 opacity-80">
-                                        {canEditCurrentTab && (
-                                          <button
-                                            type="button"
-                                            onClick={() => {
-                                              const parsed = parseYearKey(group.year);
+                          {sortedYearGroups.map(group =>
+                            group.events.map((ev, idx) => {
+                              const isEditingThis =
+                                editingItem?.year === group.year && editingItem?.id === ev.id;
+                              return (
+                                <tr key={`${group.year}-${ev.id}`} className="align-top hover:bg-slate-50/70">
+                                  {idx === 0 && (
+                                    <td
+                                      rowSpan={group.events.length}
+                                      className="border border-slate-300 px-2.5 sm:px-3 py-3 font-bold text-indigo-900 bg-slate-50/80 whitespace-nowrap"
+                                    >
+                                      {editingYear?.oldYear === group.year ? (
+                                        <div className="flex flex-col gap-1.5 min-w-[96px]">
+                                          <input
+                                            type="text"
+                                            inputMode="numeric"
+                                            maxLength={4}
+                                            value={editingYear.newYear}
+                                            onChange={e =>
                                               setEditingYear({
-                                                oldYear: group.year,
-                                                newYear: String(parsed.num),
-                                                newEra: parsed.era,
-                                              });
-                                            }}
-                                            title={isBn ? 'সাল এডিট করুন' : 'Edit year'}
-                                            className="p-1 rounded hover:bg-indigo-100 text-slate-500 hover:text-indigo-700"
-                                          >
-                                            <Pencil size={12} />
-                                          </button>
-                                        )}
-                                        {canDeleteCurrentTab && (
-                                          <button
-                                            type="button"
-                                            onClick={() => setConfirmDeleteYear(group.year)}
-                                            title={isBn ? 'সাল ও এর সব ইভেন্ট ডিলিট করুন' : 'Delete year'}
-                                            className="p-1 rounded hover:bg-red-100 text-slate-500 hover:text-red-600"
-                                          >
-                                            <Trash2 size={12} />
-                                          </button>
-                                        )}
-                                      </div>
-                                    )}
-                                  </div>
-                                )}
-                              </td>
-                              <td className="border border-slate-300 px-3 py-3 space-y-2.5 min-w-[340px] sm:min-w-0">
-                                {group.events.map((ev, idx) => {
-                                  const isEditingThis =
-                                    editingItem?.year === group.year && editingItem?.id === ev.id;
-                                  return (
-                                    <div key={ev.id} className="group flex items-start gap-2">
+                                                ...editingYear,
+                                                newYear: e.target.value.replace(/[^0-9]/g, ''),
+                                              })
+                                            }
+                                            autoFocus
+                                            className="w-full px-1.5 py-1 rounded border border-indigo-400 bg-white text-indigo-950 text-xs font-bold focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                                          />
+                                          <div className="flex items-center gap-1">
+                                            <button
+                                              type="button"
+                                              onClick={() => setEditingYear({ ...editingYear, newEra: 'AD' })}
+                                              className={cn(
+                                                'flex-1 px-1 py-0.5 rounded text-[10px] font-bold border transition-colors',
+                                                editingYear.newEra === 'AD'
+                                                  ? 'bg-indigo-600 text-white border-indigo-600'
+                                                  : 'bg-white text-slate-600 border-slate-300',
+                                              )}
+                                            >
+                                              {isBn ? 'খ্রি.' : 'AD'}
+                                            </button>
+                                            <button
+                                              type="button"
+                                              onClick={() => setEditingYear({ ...editingYear, newEra: 'BC' })}
+                                              className={cn(
+                                                'flex-1 px-1 py-0.5 rounded text-[10px] font-bold border transition-colors',
+                                                editingYear.newEra === 'BC'
+                                                  ? 'bg-indigo-600 text-white border-indigo-600'
+                                                  : 'bg-white text-slate-600 border-slate-300',
+                                              )}
+                                            >
+                                              {isBn ? 'খ্রি.পূ.' : 'BC'}
+                                            </button>
+                                          </div>
+                                          <div className="flex items-center gap-1">
+                                            <button
+                                              type="button"
+                                              onClick={handleSaveEditedYear}
+                                              title={isBn ? 'সেভ' : 'Save'}
+                                              className="p-1 rounded bg-emerald-600 text-white hover:bg-emerald-700"
+                                            >
+                                              <Check size={11} />
+                                            </button>
+                                            <button
+                                              type="button"
+                                              onClick={() => setEditingYear(null)}
+                                              title={isBn ? 'বাতিল' : 'Cancel'}
+                                              className="p-1 rounded bg-slate-200 text-slate-700 hover:bg-slate-300"
+                                            >
+                                              <X size={11} />
+                                            </button>
+                                          </div>
+                                        </div>
+                                      ) : (
+                                        <div className="flex items-center justify-between gap-2">
+                                          <span>{group.displayLabel}</span>
+                                          {(canEditCurrentTab || canDeleteCurrentTab) && (
+                                            <div className="flex items-center gap-0.5 shrink-0 opacity-80">
+                                              {canEditCurrentTab && (
+                                                <button
+                                                  type="button"
+                                                  onClick={() => {
+                                                    const parsed = parseYearKey(group.year);
+                                                    setEditingYear({
+                                                      oldYear: group.year,
+                                                      newYear: String(parsed.num),
+                                                      newEra: parsed.era,
+                                                    });
+                                                  }}
+                                                  title={isBn ? 'সাল এডিট করুন' : 'Edit year'}
+                                                  className="p-1 rounded hover:bg-indigo-100 text-slate-500 hover:text-indigo-700"
+                                                >
+                                                  <Pencil size={12} />
+                                                </button>
+                                              )}
+                                              {canDeleteCurrentTab && (
+                                                <button
+                                                  type="button"
+                                                  onClick={() => setConfirmDeleteYear(group.year)}
+                                                  title={isBn ? 'সাল ও এর সব ইভেন্ট ডিলিট করুন' : 'Delete year'}
+                                                  className="p-1 rounded hover:bg-red-100 text-slate-500 hover:text-red-600"
+                                                >
+                                                  <Trash2 size={12} />
+                                                </button>
+                                              )}
+                                            </div>
+                                          )}
+                                        </div>
+                                      )}
+                                    </td>
+                                  )}
+                                  <td className="border border-slate-300 px-3 py-3 min-w-[340px] sm:min-w-0">
+                                    <div className="group flex items-start gap-2">
                                       <span className="font-bold text-indigo-600 shrink-0 tabular-nums">
                                         {idx + 1}.
                                       </span>
@@ -1312,11 +1319,11 @@ export function Evento() {
                                         </>
                                       )}
                                     </div>
-                                  );
-                                })}
-                              </td>
-                            </tr>
-                          ))}
+                                  </td>
+                                </tr>
+                              );
+                            }),
+                          )}
                         </tbody>
                       </table>
                     </div>

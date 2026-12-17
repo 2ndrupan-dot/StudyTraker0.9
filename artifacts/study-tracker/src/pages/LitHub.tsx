@@ -171,8 +171,10 @@ export function LitHub() {
     description: string;
   } | null>(null);
   const [confirmDeleteItem, setConfirmDeleteItem] = useState<LitHubItem | null>(null);
+  const [confirmDeleteDescription, setConfirmDeleteDescription] = useState<LitHubItem | null>(null);
 
   useBackHandler(!!confirmDeleteItem, () => setConfirmDeleteItem(null));
+  useBackHandler(!!confirmDeleteDescription, () => setConfirmDeleteDescription(null));
   useBackHandler(!!editingWork, () => setEditingWork(null));
   useBackHandler(!!editingAuthorGroup, () => setEditingAuthorGroup(null));
   useBackHandler(!!editingDescription, () => setEditingDescription(null));
@@ -187,6 +189,7 @@ export function LitHub() {
       !editingAuthorGroup &&
       !editingDescription &&
       !confirmDeleteItem &&
+      !confirmDeleteDescription &&
       !addSheetOpen,
     () => {
       setViewSubjectId(null);
@@ -473,6 +476,22 @@ export function LitHub() {
     await persistLitHub({ ...lithubData, [viewSubjectId]: updated });
     setEditingDescription(null);
     toast.success(isBn ? 'ডেসক্রিপশন আপডেট হয়েছে' : 'Description updated');
+  };
+
+  const handleDeleteDescription = async (item: LitHubItem) => {
+    if (!viewSubjectId || !canDeleteCurrentTab) return;
+    if (!item.author.trim()) {
+      toast.error(
+        isBn
+          ? 'লেখক ও ডেসক্রিপশন দুটোই একসাথে খালি রাখা যাবে না'
+          : 'Author and Description cannot both be empty',
+      );
+      return;
+    }
+    const list = lithubData[viewSubjectId] ?? [];
+    const updated = list.map(i => (i.id === item.id ? { ...i, description: '' } : i));
+    await persistLitHub({ ...lithubData, [viewSubjectId]: updated });
+    toast.success(isBn ? 'ডেসক্রিপশন মুছে ফেলা হয়েছে' : 'Description deleted');
   };
 
   const handleDeleteItem = async (id: string) => {
@@ -1369,20 +1388,34 @@ export function LitHub() {
                                         >
                                           {item.description || '-'}
                                         </p>
-                                        {canEditCurrentTab && (
-                                          <button
-                                            type="button"
-                                            onClick={() =>
-                                              setEditingDescription({
-                                                id: item.id,
-                                                description: item.description,
-                                              })
-                                            }
-                                            title={isBn ? 'ডেসক্রিপশন এডিট' : 'Edit description'}
-                                            className="p-1 rounded hover:bg-indigo-100 text-slate-500 hover:text-indigo-700 shrink-0 opacity-80"
-                                          >
-                                            <Pencil size={13} />
-                                          </button>
+                                        {(canEditCurrentTab || (canDeleteCurrentTab && !!item.description.trim())) && (
+                                          <div className="flex items-center gap-0.5 shrink-0 opacity-80">
+                                            {canEditCurrentTab && (
+                                              <button
+                                                type="button"
+                                                onClick={() =>
+                                                  setEditingDescription({
+                                                    id: item.id,
+                                                    description: item.description,
+                                                  })
+                                                }
+                                                title={isBn ? 'ডেসক্রিপশন এডিট' : 'Edit description'}
+                                                className="p-1 rounded hover:bg-indigo-100 text-slate-500 hover:text-indigo-700"
+                                              >
+                                                <Pencil size={13} />
+                                              </button>
+                                            )}
+                                            {canDeleteCurrentTab && !!item.description.trim() && (
+                                              <button
+                                                type="button"
+                                                onClick={() => setConfirmDeleteDescription(item)}
+                                                title={isBn ? 'ডেসক্রিপশন ডিলিট' : 'Delete description'}
+                                                className="p-1 rounded hover:bg-red-100 text-slate-500 hover:text-red-600"
+                                              >
+                                                <Trash2 size={13} />
+                                              </button>
+                                            )}
+                                          </div>
                                         )}
                                       </div>
                                     )}
@@ -1722,6 +1755,28 @@ export function LitHub() {
           </>
         )}
       </AnimatePresence>
+
+      {/* Delete Description Confirmation Modal */}
+      <ConfirmModal
+        isOpen={!!confirmDeleteDescription}
+        onClose={() => setConfirmDeleteDescription(null)}
+        onConfirm={() => {
+          if (confirmDeleteDescription) {
+            void handleDeleteDescription(confirmDeleteDescription);
+          }
+        }}
+        title={isBn ? 'ডেসক্রিপশন ডিলিট করবেন ?' : 'Delete Description ?'}
+        message={
+          confirmDeleteDescription
+            ? isBn
+              ? `আপনি কি নিশ্চিত যে "${formatWorkDisplay(confirmDeleteDescription.title, confirmDeleteDescription.category)}"-এর ডেসক্রিপশন মুছে ফেলতে চান?`
+              : `Are you sure you want to delete the description for "${formatWorkDisplay(confirmDeleteDescription.title, confirmDeleteDescription.category)}"?`
+            : ''
+        }
+        confirmText={isBn ? 'ডিলিট' : 'Delete'}
+        cancelText={isBn ? 'বাতিল' : 'Cancel'}
+        isDanger
+      />
 
       {/* Delete Entry Confirmation Modal */}
       <ConfirmModal

@@ -17,6 +17,7 @@ import { Test } from "./pages/Test";
 import { TestRunner } from "./pages/TestRunner";
 import { Evento } from "./pages/Evento";
 import { LitHub } from "./pages/LitHub";
+import { IQ } from "./pages/IQ";
 import { CreateCoursePage } from "./pages/CreateCoursePage";
 import { AdminPanel } from "./pages/AdminPanel";
 import { PWAUpdater } from "./components/PWAUpdater";
@@ -324,7 +325,7 @@ function ProtectedRoute({ component: Component }: { component: React.ComponentTy
 
 // ── Route persistence: remember last visited page across PWA reloads ──────────
 const LAST_ROUTE_KEY = '@study_last_route';
-const RESTORABLE_ROUTES = ['/today', '/subjects', '/notes', '/test', '/evento', '/progress'];
+const RESTORABLE_ROUTES = ['/today', '/subjects', '/notes', '/test', '/evento', '/lithub', '/iq', '/progress', '/profile'];
 
 function RouteTracker() {
   const { user } = useAuth();
@@ -475,7 +476,8 @@ function Router() {
 
         <Route path="/today"><ProtectedRoute component={Today} /></Route>
         <Route path="/subjects"><ProtectedRoute component={Subjects} /></Route>
-        <Route path="/progress"><ProtectedRoute component={Progress} /></Route>
+        <Route path="/profile">{() => <ProtectedRoute component={() => <Progress mode="profile" />} />}</Route>
+        <Route path="/progress">{() => <ProtectedRoute component={() => <Progress mode="progress" />} />}</Route>
         <Route path="/admin"><ProtectedRoute component={AdminPanel} /></Route>
         <Route path="/notes/:id"><ProtectedRoute component={NoteEditor} /></Route>
         <Route path="/notes"><ProtectedRoute component={NotesIndex} /></Route>
@@ -483,6 +485,7 @@ function Router() {
         <Route path="/test"><ProtectedRoute component={Test} /></Route>
         <Route path="/evento"><ProtectedRoute component={Evento} /></Route>
         <Route path="/lithub"><ProtectedRoute component={LitHub} /></Route>
+        <Route path="/iq"><ProtectedRoute component={IQ} /></Route>
         <Route path="/">
           <Redirect to={user ? (savedRoute ?? '/today') : '/auth'} />
         </Route>

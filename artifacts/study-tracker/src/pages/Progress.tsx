@@ -9,7 +9,7 @@ import { computeGranularProgress, formatProgressPercent } from '@/lib/timeEngine
 import { useLang } from '@/context/LangContext';
 import { useTheme } from '@/context/ThemeContext';
 import { Layout } from '@/components/Layout';
-import { Settings, LogOut, User as UserIcon, BookOpen, Target, ShieldCheck, Camera, CalendarDays, CheckCircle2, Plus, ArrowLeftRight, BookMarked, Pencil, Lock, BookOpenCheck, NotebookPen, StickyNote, Trash2, Search, ChevronRight, Globe, RotateCcw, AlertTriangle, Clock, Share2, TrendingUp, TrendingDown, Minus, Flame, Brain, Landmark, Calculator, Atom, FlaskConical, Dna, Leaf, Laptop, Languages, Scale, Lightbulb, Compass, Calendar, GraduationCap, Sun, Moon, Glasses, Sparkles } from 'lucide-react';
+import { Settings, LogOut, User as UserIcon, BookOpen, Target, ShieldCheck, Camera, CalendarDays, CheckCircle2, Plus, ArrowLeftRight, BookMarked, Pencil, Lock, BookOpenCheck, NotebookPen, StickyNote, Trash2, Search, ChevronRight, Globe, RotateCcw, AlertTriangle, Clock, Share2, TrendingUp, TrendingDown, Minus, Flame, Brain, Landmark, Calculator, Atom, FlaskConical, Dna, Leaf, Laptop, Languages, Scale, Lightbulb, Compass, Calendar, GraduationCap, Sun, Moon, Glasses, Sparkles, HelpCircle, Info, Shield } from 'lucide-react';
 import { NotificationBell } from '@/components/NotificationBell';
 import { Countdown } from '@/components/Countdown';
 import { useAdmin } from '@/context/AdminContext';
@@ -372,7 +372,10 @@ function OverallNotesCard({ embedded = false }: { embedded?: boolean }) {
   );
 }
 
-export function Progress() {
+export function Progress({ mode = 'progress' }: { mode?: 'profile' | 'progress' }) {
+  const isProfileView = mode === 'profile';
+  const isProgressView = mode === 'progress';
+  const [infoModal, setInfoModal] = useState<'help' | 'about' | 'privacy' | null>(null);
   const { user, logout, updateProfile, updateProfilePhoto } = useAuth();
   const { subjects, settings, setCourseStartDate, setTimezone, setGlobalNoteSize, dataLoaded } = useStudy();
   const { courses, deletedCourses, activeCourseId, activeCourse, createCourse, switchCourse, renameCourse, deleteCourse, restoreCourse, permanentlyDeleteCourse, sharedCoursesMeta } = useCourse();
@@ -670,14 +673,27 @@ export function Progress() {
   return (
     <Layout>
       {/* ── Gradient header banner ── */}
-      <div className="sticky top-0 z-20 relative overflow-hidden rounded-b-2xl" style={{ background: 'linear-gradient(135deg, hsl(152 70% 42%) 0%, hsl(172 70% 38%) 50%, hsl(192 85% 45%) 100%)' }}>
+      <div
+        className="sticky top-0 z-20 relative overflow-hidden rounded-b-2xl"
+        style={{
+          background: isProfileView
+            ? 'linear-gradient(135deg, hsl(152 70% 42%) 0%, hsl(172 70% 38%) 50%, hsl(192 85% 45%) 100%)'
+            : 'linear-gradient(135deg, hsl(222 85% 52%) 0%, hsl(245 80% 55%) 50%, hsl(275 78% 54%) 100%)',
+        }}
+      >
         <div className="absolute top-[-20px] right-[-20px] w-36 h-36 rounded-full bg-white/10 blur-2xl" />
         <div className="relative px-5 pt-5 pb-4 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5 flex-1 min-w-0">
             <button onClick={() => window.location.reload()} className="w-10 h-10 sm:w-11 sm:h-11 rounded-2xl bg-white/20 backdrop-blur-sm flex items-center justify-center border border-white/30 shadow-lg shrink-0 cursor-pointer hover:bg-white/30 transition-colors active:scale-95" title="Reload">
-              <UserIcon size={20} className="text-white" strokeWidth={2.2} />
+              {isProfileView ? (
+                <UserIcon size={20} className="text-white" strokeWidth={2.2} />
+              ) : (
+                <TrendingUp size={20} className="text-white" strokeWidth={2.2} />
+              )}
             </button>
-            <h1 className="font-bold text-white leading-tight truncate min-w-0" style={{ fontSize: 'clamp(1rem, 4.5vw, 1.5rem)', textShadow: '0 1px 8px rgba(0,0,0,0.25)' }}>{t('profileTab')}</h1>
+            <h1 className="font-bold text-white leading-tight truncate min-w-0" style={{ fontSize: 'clamp(1rem, 4.5vw, 1.5rem)', textShadow: '0 1px 8px rgba(0,0,0,0.25)' }}>
+              {isProfileView ? t('profileTab') : 'Progress'}
+            </h1>
           </div>
           <div className="flex gap-1 sm:gap-2 items-center shrink-0">
             <NotificationBell />
@@ -690,48 +706,54 @@ export function Progress() {
               <Search size={16} className="sm:hidden" />
               <Search size={18} className="hidden sm:block" />
             </motion.button>
-            <motion.button
-              whileTap={{ scale: 0.93 }}
-              onClick={() => setModals({ ...modals, settings: true })}
-              className="p-2 sm:p-2.5 bg-white/15 text-white rounded-full hover:bg-white/25 transition-colors border border-white/20 shrink-0"
-            >
-              <Settings size={16} className="sm:hidden" />
-              <Settings size={18} className="hidden sm:block" />
-            </motion.button>
-            <motion.button
-              whileTap={{ scale: 0.93 }}
-              onClick={() => setModals({ ...modals, logout: true })}
-              className="p-2 sm:p-2.5 bg-white/15 text-white rounded-full hover:bg-white/25 transition-colors border border-white/20 shrink-0"
-            >
-              <LogOut size={16} className="sm:hidden" />
-              <LogOut size={18} className="hidden sm:block" />
-            </motion.button>
+            {isProfileView && (
+              <>
+                <motion.button
+                  whileTap={{ scale: 0.93 }}
+                  onClick={() => setModals({ ...modals, settings: true })}
+                  className="p-2 sm:p-2.5 bg-white/15 text-white rounded-full hover:bg-white/25 transition-colors border border-white/20 shrink-0"
+                >
+                  <Settings size={16} className="sm:hidden" />
+                  <Settings size={18} className="hidden sm:block" />
+                </motion.button>
+                <motion.button
+                  whileTap={{ scale: 0.93 }}
+                  onClick={() => setModals({ ...modals, logout: true })}
+                  className="p-2 sm:p-2.5 bg-white/15 text-white rounded-full hover:bg-white/25 transition-colors border border-white/20 shrink-0"
+                >
+                  <LogOut size={16} className="sm:hidden" />
+                  <LogOut size={18} className="hidden sm:block" />
+                </motion.button>
+              </>
+            )}
           </div>
         </div>
       </div>
       <div className="p-5">
-        {/* Moved to trash toast */}
-        <AnimatePresence>
-          {movedToTrashMsg && (
-            <motion.div
-              initial={{ opacity: 0, y: -8 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -8 }}
-              className="flex items-center gap-2.5 mb-4 px-4 py-3 bg-amber-50 border border-amber-200 rounded-2xl shadow-sm"
-            >
-              <Trash2 size={14} className="text-amber-500 shrink-0" />
-              <p className="text-xs text-amber-700 font-medium flex-1">{movedToTrashMsg}</p>
-              <button
-                onClick={() => { setMovedToTrashMsg(''); setTrashModalOpen(true); }}
-                className="text-xs text-amber-600 font-semibold underline underline-offset-2 shrink-0"
-              >
-                {lang === 'bn' ? 'ট্র্যাশ দেখুন' : 'View Trash'}
-              </button>
-            </motion.div>
-          )}
-        </AnimatePresence>
+        {isProfileView && (
+          <>
+            {/* Moved to trash toast */}
+            <AnimatePresence>
+              {movedToTrashMsg && (
+                <motion.div
+                  initial={{ opacity: 0, y: -8 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -8 }}
+                  className="flex items-center gap-2.5 mb-4 px-4 py-3 bg-amber-50 border border-amber-200 rounded-2xl shadow-sm"
+                >
+                  <Trash2 size={14} className="text-amber-500 shrink-0" />
+                  <p className="text-xs text-amber-700 font-medium flex-1">{movedToTrashMsg}</p>
+                  <button
+                    onClick={() => { setMovedToTrashMsg(''); setTrashModalOpen(true); }}
+                    className="text-xs text-amber-600 font-semibold underline underline-offset-2 shrink-0"
+                  >
+                    {lang === 'bn' ? 'ট্র্যাশ দেখুন' : 'View Trash'}
+                  </button>
+                </motion.div>
+              )}
+            </AnimatePresence>
 
-        {/* User Card */}
+            {/* User Card */}
         <ScrollReveal className="mb-5">
         <div
           onClick={openProfileModal}
@@ -840,6 +862,82 @@ export function Progress() {
         </div>
         </ScrollReveal>
 
+            {/* Help, About & Privacy Policy Cards */}
+            <ScrollReveal className="mb-6">
+              <div className="bg-card rounded-3xl p-3 sm:p-4 shadow-md border border-border/50 space-y-2">
+                <p className="text-[10px] sm:text-xs font-semibold text-muted-foreground uppercase tracking-wider px-2 pt-1 pb-1">
+                  {lang === 'bn' ? 'সহায়তা ও তথ্য' : 'Support & Information'}
+                </p>
+
+                <button
+                  type="button"
+                  onClick={() => setInfoModal('help')}
+                  className="w-full flex items-center justify-between gap-3 p-3 rounded-2xl hover:bg-secondary/70 transition-colors text-left group"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="w-10 h-10 rounded-xl bg-blue-500/15 text-blue-500 flex items-center justify-center shrink-0">
+                      <HelpCircle size={19} />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-sm font-bold text-foreground">
+                        {lang === 'bn' ? 'হেল্প (Help)' : 'Help & Guide'}
+                      </p>
+                      <p className="text-xs text-muted-foreground truncate">
+                        {lang === 'bn' ? 'অ্যাপ ব্যবহারের নির্দেশিকা ও সহায়তা' : 'How to use Learning Sathi & FAQ'}
+                      </p>
+                    </div>
+                  </div>
+                  <ChevronRight size={16} className="text-muted-foreground group-hover:translate-x-0.5 transition-transform shrink-0" />
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setInfoModal('about')}
+                  className="w-full flex items-center justify-between gap-3 p-3 rounded-2xl hover:bg-secondary/70 transition-colors text-left group"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="w-10 h-10 rounded-xl bg-teal-500/15 text-teal-500 flex items-center justify-center shrink-0">
+                      <Info size={19} />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-sm font-bold text-foreground">
+                        {lang === 'bn' ? 'অ্যাবাউট (About)' : 'About Learning Sathi'}
+                      </p>
+                      <p className="text-xs text-muted-foreground truncate">
+                        {lang === 'bn' ? 'অ্যাপ ও ফিচার সম্পর্কিত তথ্য' : 'App details, features & version'}
+                      </p>
+                    </div>
+                  </div>
+                  <ChevronRight size={16} className="text-muted-foreground group-hover:translate-x-0.5 transition-transform shrink-0" />
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setInfoModal('privacy')}
+                  className="w-full flex items-center justify-between gap-3 p-3 rounded-2xl hover:bg-secondary/70 transition-colors text-left group"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="w-10 h-10 rounded-xl bg-purple-500/15 text-purple-500 flex items-center justify-center shrink-0">
+                      <Shield size={19} />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-sm font-bold text-foreground">
+                        {lang === 'bn' ? 'প্রাইভেসি পলিসি (Privacy Policy)' : 'Privacy Policy'}
+                      </p>
+                      <p className="text-xs text-muted-foreground truncate">
+                        {lang === 'bn' ? 'আপনার তথ্যের সুরক্ষা ও গোপনীয়তা' : 'How your study data is protected'}
+                      </p>
+                    </div>
+                  </div>
+                  <ChevronRight size={16} className="text-muted-foreground group-hover:translate-x-0.5 transition-transform shrink-0" />
+                </button>
+              </div>
+            </ScrollReveal>
+          </>
+        )}
+
+        {isProgressView && (
+          <>
         {/* Overall Notes & Subject Stats Container Card */}
         <ScrollReveal className="bg-card rounded-3xl p-4 sm:p-5 shadow-md border border-border/50 mb-6 space-y-3.5">
           <div className="grid grid-cols-2 gap-3">
@@ -1171,6 +1269,8 @@ export function Progress() {
             );
           })}
         </div>
+          </>
+        )}
 
       </div>
 
@@ -1951,6 +2051,144 @@ export function Progress() {
 
       {/* Note Search */}
       <NoteSearchModal isOpen={noteSearchOpen} onClose={() => setNoteSearchOpen(false)} />
+
+      {/* Help, About & Privacy Policy Info Modal */}
+      <Modal
+        isOpen={!!infoModal}
+        onClose={() => setInfoModal(null)}
+        title={
+          infoModal === 'help'
+            ? lang === 'bn' ? 'হেল্প ও গাইড (Help)' : 'Help & Guide'
+            : infoModal === 'about'
+              ? lang === 'bn' ? 'অ্যাবাউট Learning Sathi' : 'About Learning Sathi'
+              : lang === 'bn' ? 'প্রাইভেসি পলিসি (Privacy Policy)' : 'Privacy Policy'
+        }
+        icon={infoModal === 'help' ? HelpCircle : infoModal === 'about' ? Info : Shield}
+        align="bottom"
+      >
+        {infoModal === 'help' && (
+          <div className="space-y-3.5 text-xs sm:text-sm text-foreground/90 leading-relaxed max-h-[65dvh] overflow-y-auto pr-1">
+            <div className="rounded-2xl bg-blue-500/10 border border-blue-500/20 p-3.5">
+              <p className="font-bold text-blue-500 mb-1">
+                {lang === 'bn' ? '১. Today ও Subjects' : '1. Today & Subjects'}
+              </p>
+              <p className="text-muted-foreground text-xs">
+                {lang === 'bn'
+                  ? 'Subjects সেকশনে গিয়ে আপনার কোর্স অনুযায়ী বিষয়, অধ্যায় ও টপিক সাজিয়ে নিন। প্রতিটি বিষয় সম্পূর্ণ হলে টিক দিন — Today পেজে আপনার প্রতিদিনের লক্ষ্য ও অগ্রগতি সরাসরি দেখতে পাবেন।'
+                  : 'Organize your subjects, chapters, and topics under Subjects. Mark items complete to track your daily study goals in Today.'}
+              </p>
+            </div>
+            <div className="rounded-2xl bg-indigo-500/10 border border-indigo-500/20 p-3.5">
+              <p className="font-bold text-indigo-500 mb-1">
+                {lang === 'bn' ? '২. Notes ও Test' : '2. Notes & Test'}
+              </p>
+              <p className="text-muted-foreground text-xs">
+                {lang === 'bn'
+                  ? 'More অপশন থেকে Notes-এ গিয়ে যেকোনো টপিকের রিচ-টেক্সট নোট লিখুন বা পড়ুন এবং PDF হিসেবে ডাউনলোড করুন। Test সেকশনে MCQ/প্র্যাকটিস কার্ড তৈরি করে নিজেকে যাচাই করুন।'
+                  : 'Open Notes from More to write rich-text study notes and export PDFs. Use Test to create practice decks and test yourself.'}
+              </p>
+            </div>
+            <div className="rounded-2xl bg-purple-500/10 border border-purple-500/20 p-3.5">
+              <p className="font-bold text-purple-500 mb-1">
+                {lang === 'bn' ? '৩. Events ও LitHub' : '3. Events & LitHub'}
+              </p>
+              <p className="text-muted-foreground text-xs">
+                {lang === 'bn'
+                  ? 'Events-এ সাল অনুযায়ী (খ্রিষ্টাব্দ/খ্রিস্টপূর্ব) গুরুত্বপূর্ণ ঘটনা সাজিয়ে রাখুন। LitHub-এ লেখক ও ক্যাটাগরি (গ্রন্থ, উপন্যাস, ছোটগল্প) অনুযায়ী সাহিত্যিক তথ্য সংরক্ষণ করুন।'
+                  : 'Use Events to maintain chronological timelines (AD/BC) and LitHub to organize literary works by author and category.'}
+              </p>
+            </div>
+            <div className="rounded-2xl bg-emerald-500/10 border border-emerald-500/20 p-3.5">
+              <p className="font-bold text-emerald-500 mb-1">
+                {lang === 'bn' ? '৪. কোর্স ও ক্লাউড সিঙ্ক' : '4. Courses & Cloud Sync'}
+              </p>
+              <p className="text-muted-foreground text-xs">
+                {lang === 'bn'
+                  ? 'একই অ্যাকাউন্টে একাধিক কোর্স যোগ ও পরিবর্তন করতে পারবেন। আপনার সব ডাটা নিরাপদে ক্লাউডে সংরক্ষিত থাকে, তাই যেকোনো ডিভাইস থেকে লগইন করলেই সব ফিরে পাবেন।'
+                  : 'Create or switch multiple courses anytime. All your data syncs securely to the cloud across your devices.'}
+              </p>
+            </div>
+          </div>
+        )}
+
+        {infoModal === 'about' && (
+          <div className="space-y-4 text-xs sm:text-sm text-foreground/90 leading-relaxed max-h-[65dvh] overflow-y-auto pr-1">
+            <div className="rounded-2xl bg-gradient-to-br from-teal-500/15 via-emerald-500/10 to-sky-500/15 border border-teal-500/25 p-4 text-center">
+              <div className="w-12 h-12 rounded-2xl bg-teal-500/20 text-teal-500 flex items-center justify-center mx-auto mb-2.5">
+                <GraduationCap size={26} />
+              </div>
+              <h3 className="text-base font-bold text-foreground">Learning Sathi</h3>
+              <p className="text-[11px] font-semibold text-teal-500 mt-0.5">Version 2.0</p>
+              <p className="text-xs text-muted-foreground mt-2">
+                {lang === 'bn'
+                  ? 'প্রতিযোগিতামূলক পরীক্ষা ও একাডেমিক পড়াশোনাকে গোছানো, সহজ ও লক্ষ্যভিত্তিক করার জন্য তৈরি একটি আধুনিক স্টাডি ট্র্যাকার অ্যাপ।'
+                  : 'A comprehensive study tracker designed to make exam preparation structured, focused, and measurable.'}
+              </p>
+            </div>
+            <div className="space-y-2 text-xs text-muted-foreground">
+              <p>
+                <strong className="text-foreground">
+                  {lang === 'bn' ? 'মূল বৈশিষ্ট্য:' : 'Key Features:'}
+                </strong>{' '}
+                {lang === 'bn'
+                  ? 'সাবজেক্ট ও সিলেবাস ট্র্যাকিং, দৈনিক লক্ষ্য ও প্রগ্রেস চার্ট, রিচ-টেক্সট নোটস ও PDF এক্সপোর্ট, প্র্যাকটিস টেস্ট, সালভিত্তিক Events এবং সাহিত্য সংকলন LitHub।'
+                  : 'Subject & syllabus tracking, daily targets & progress analytics, rich-text notes with PDF export, practice tests, chronological Events, and LitHub.'}
+              </p>
+              {appContact.website && (
+                <p>
+                  <strong className="text-foreground">Website:</strong>{' '}
+                  <a href={appContact.website} target="_blank" rel="noopener noreferrer" className="text-primary underline">
+                    {appContact.website}
+                  </a>
+                </p>
+              )}
+              {appContact.supportLink && (
+                <p>
+                  <strong className="text-foreground">Support:</strong>{' '}
+                  <a href={appContact.supportLink} target="_blank" rel="noopener noreferrer" className="text-primary underline">
+                    {lang === 'bn' ? 'সাপোর্ট টিমের সাথে যোগাযোগ করুন' : 'Contact Support'}
+                  </a>
+                </p>
+              )}
+            </div>
+          </div>
+        )}
+
+        {infoModal === 'privacy' && (
+          <div className="space-y-3 text-xs sm:text-sm text-foreground/90 leading-relaxed max-h-[65dvh] overflow-y-auto pr-1">
+            <div className="rounded-2xl bg-purple-500/10 border border-purple-500/20 p-3.5">
+              <p className="font-bold text-purple-500 mb-1">
+                {lang === 'bn' ? '১. আমরা কী তথ্য সংগ্রহ করি' : '1. Information We Collect'}
+              </p>
+              <p className="text-muted-foreground text-xs">
+                {lang === 'bn'
+                  ? 'আপনার অ্যাকাউন্ট পরিচালনার জন্য শুধু আপনার নাম, ইমেইল, প্রোফাইল ছবি (যদি আপলোড করেন) এবং আপনার তৈরি করা কোর্স, নোটস, টেস্ট, ইভেন্টস ও LitHub ডাটা সংরক্ষণ করা হয়।'
+                  : 'We store only your name, email, optional profile photo, and the study data you create (courses, notes, tests, events, and LitHub entries).'}
+              </p>
+            </div>
+            <div className="rounded-2xl bg-indigo-500/10 border border-indigo-500/20 p-3.5">
+              <p className="font-bold text-indigo-500 mb-1">
+                {lang === 'bn' ? '২. তথ্যের নিরাপত্তা ও সংরক্ষণ' : '2. Data Security & Storage'}
+              </p>
+              <p className="text-muted-foreground text-xs">
+                {lang === 'bn'
+                  ? 'আপনার সব স্টাডি ডাটা সুরক্ষিত Firebase ক্লাউড সার্ভারে এনক্রিপ্টেড অবস্থায় সংরক্ষিত থাকে। অফলাইনে দ্রুত লোডের জন্য সাময়িকভাবে আপনার ডিভাইসের লোকাল স্টোরেজেও ক্যাশ করা হয়।'
+                  : 'Your data is securely stored in Firebase with authenticated access rules and cached locally on your device for fast offline-friendly performance.'}
+              </p>
+            </div>
+            <div className="rounded-2xl bg-teal-500/10 border border-teal-500/20 p-3.5">
+              <p className="font-bold text-teal-500 mb-1">
+                {lang === 'bn' ? '৩. ডাটা শেয়ারিং ও আপনার নিয়ন্ত্রণ' : '3. Data Sharing & Your Control'}
+              </p>
+              <p className="text-muted-foreground text-xs">
+                {lang === 'bn'
+                  ? 'আপনার ব্যক্তিগত নোটস, প্রগ্রেস বা কোনো তথ্য তৃতীয় পক্ষের কাছে বিক্রি বা শেয়ার করা হয় না। আপনি যেকোনো সময় আপনার প্রোফাইল আপডেট করতে বা কোর্স মুছে ফেলতে পারেন।'
+                  : 'We never sell or share your personal study data with third parties. You have full control to edit your profile or delete your courses anytime.'}
+              </p>
+            </div>
+          </div>
+        )}
+      </Modal>
     </Layout>
   );
 }

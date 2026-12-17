@@ -2115,6 +2115,20 @@ export function StudyProvider({ children }: { children: ReactNode }) {
               }
             } catch { /* best-effort — missing lithub data is not fatal */ }
 
+            let courseIQMap: Record<string, unknown> = {};
+            try {
+              const iqSnap = await getDoc(doc(db, 'users', currentUser.id, 'iqData', currentCourseId));
+              if (iqSnap.exists()) {
+                const iqD = iqSnap.data() as { courseItems?: Record<string, unknown> };
+                const rawCourseIQ = iqD.courseItems ?? {};
+                for (const [subjId, items] of Object.entries(rawCourseIQ)) {
+                  if (!sharedSubjectIds || sharedSubjectIds.includes(subjId)) {
+                    courseIQMap[subjId] = items;
+                  }
+                }
+              }
+            } catch { /* best-effort — missing iq data is not fatal */ }
+
             const shareDocRef = doc(db, 'shareRequests', shareDoc.id);
             const syncPayload: Record<string, unknown> = {
               'courseSnapshot.studyData': syncStudyDataPayload,
@@ -2122,6 +2136,7 @@ export function StudyProvider({ children }: { children: ReactNode }) {
               'courseSnapshot.testDecksJson': '',
               'courseSnapshot.eventoJson': '',
               'courseSnapshot.lithubJson': '',
+              'courseSnapshot.iqJson': '',
               syncedAt,
             };
             const syncPayloadsCol = collection(db, 'shareRequests', shareDoc.id, 'syncPayloads');
@@ -2137,6 +2152,10 @@ export function StudyProvider({ children }: { children: ReactNode }) {
               }),
               setDocQuietly(doc(syncPayloadsCol, 'lithub'), {
                 lithubJson: JSON.stringify(courseLitHubMap),
+                syncedAt,
+              }),
+              setDocQuietly(doc(syncPayloadsCol, 'iq'), {
+                iqJson: JSON.stringify(courseIQMap),
                 syncedAt,
               }),
             ]);

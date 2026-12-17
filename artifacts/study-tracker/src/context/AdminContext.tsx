@@ -74,6 +74,7 @@ interface CourseSnapshot {
   testDecksJson?: string; // JSON.stringify(Record<subjectId, TestCard[]>)
   eventoJson?: string; // JSON.stringify(Record<subjectId, Record<year, EventoItem[]>>)
   lithubJson?: string; // JSON.stringify(Record<subjectId, LitHubItem[]>)
+  iqJson?: string; // JSON.stringify(Record<subjectId, IQItem[]>)
 }
 
 export interface ShareRequest {
@@ -672,7 +673,7 @@ export function AdminProvider({ children }: { children: ReactNode }) {
         // exceeding Firestore's 1 MB per-document limit.  For backward
         // compatibility, we fall back to the legacy inline fields if the
         // sub-documents are absent.
-        const courseSnapshot = data.courseSnapshot as { studyData?: Record<string, unknown>; notesJson?: string; testDecksJson?: string; eventoJson?: string; lithubJson?: string } | undefined;
+        const courseSnapshot = data.courseSnapshot as { studyData?: Record<string, unknown>; notesJson?: string; testDecksJson?: string; eventoJson?: string; lithubJson?: string; iqJson?: string } | undefined;
         const syncStudyData = courseSnapshot?.studyData;
         if (!syncStudyData) continue;
 
@@ -686,13 +687,15 @@ export function AdminProvider({ children }: { children: ReactNode }) {
             let syncTestDecksJson: string | undefined = courseSnapshot?.testDecksJson || undefined;
             let syncEventoJson: string | undefined = courseSnapshot?.eventoJson || undefined;
             let syncLitHubJson: string | undefined = courseSnapshot?.lithubJson || undefined;
+            let syncIQJson: string | undefined = courseSnapshot?.iqJson || undefined;
             try {
               const syncPayloadsCol = collection(db, 'shareRequests', shareId, 'syncPayloads');
-              const [notesSnap, testDecksSnap, eventoSnap, lithubSnap] = await Promise.all([
+              const [notesSnap, testDecksSnap, eventoSnap, lithubSnap, iqSnap] = await Promise.all([
                 getDoc(doc(syncPayloadsCol, 'notes')),
                 getDoc(doc(syncPayloadsCol, 'testDecks')),
                 getDoc(doc(syncPayloadsCol, 'evento')),
                 getDoc(doc(syncPayloadsCol, 'lithub')),
+                getDoc(doc(syncPayloadsCol, 'iq')),
               ]);
               if (notesSnap.exists()) {
                 syncNotesJson = (await readSyncPayloadNotes(syncPayloadsCol, notesSnap)) || syncNotesJson;
@@ -700,6 +703,7 @@ export function AdminProvider({ children }: { children: ReactNode }) {
               if (testDecksSnap.exists()) syncTestDecksJson = (testDecksSnap.data().testDecksJson as string) || syncTestDecksJson;
               if (eventoSnap.exists()) syncEventoJson = (eventoSnap.data().eventoJson as string) || syncEventoJson;
               if (lithubSnap.exists()) syncLitHubJson = (lithubSnap.data().lithubJson as string) || syncLitHubJson;
+              if (iqSnap.exists()) syncIQJson = (iqSnap.data().iqJson as string) || syncIQJson;
             } catch { /* network error — fall back to legacy inline data */ }
 
             // Fetch the user's current studyData to preserve their progress
@@ -805,6 +809,21 @@ export function AdminProvider({ children }: { children: ReactNode }) {
                   detail: { shareId, courseItems: courseItemsMap },
                 }));
               } catch { /* best-effort — lithub sync failure is non-fatal */ }
+            }
+
+            // Write Course IQ if provided — merge: true preserves user's personalItems & extraItems
+            if (syncIQJson) {
+              try {
+                const courseIQMap = JSON.parse(syncIQJson) as Record<string, unknown>;
+                await setDocQuietly(
+                  doc(db, 'users', uid, 'iqData', shareId),
+                  { courseItems: courseIQMap, updatedAt: Date.now() },
+                  { merge: true },
+                );
+                window.dispatchEvent(new CustomEvent('iq-livesync', {
+                  detail: { shareId, courseItems: courseIQMap },
+                }));
+              } catch { /* best-effort — iq sync failure is non-fatal */ }
             }
 
             // Also dispatch a synchronous window event so StudyContext can update
@@ -1164,6 +1183,21 @@ export function AdminProvider({ children }: { children: ReactNode }) {
           }
         } catch { /* best-effort — missing lithub data is not fatal */ }
 
+        // Read Course IQ for the course (users/{uid}/iqData/{courseId})
+        let courseIQMap: Record<string, unknown> = {};
+        try {
+          const iqSnap = await getDoc(doc(db, 'users', user.id, 'iqData', params.courseId));
+          if (iqSnap.exists()) {
+            const iqD = iqSnap.data() as { courseItems?: Record<string, unknown> };
+            const rawCourseIQ = iqD.courseItems ?? {};
+            for (const [subjId, items] of Object.entries(rawCourseIQ)) {
+              if (!params.sharedSubjectIds || params.sharedSubjectIds.includes(subjId)) {
+                courseIQMap[subjId] = items;
+              }
+            }
+          }
+        } catch { /* best-effort — missing iq data is not fatal */ }
+
         const cleanStudyData = JSON.parse(JSON.stringify(studyDataForSnapshotNoTemp)) as Record<string, unknown>;
 
         const snapshot: CourseSnapshot = {
@@ -1172,6 +1206,7 @@ export function AdminProvider({ children }: { children: ReactNode }) {
           testDecksJson: JSON.stringify(testDecksMap),
           eventoJson: JSON.stringify(courseEventoMap),
           lithubJson: JSON.stringify(courseLitHubMap),
+          iqJson: JSON.stringify(courseIQMap),
         };
         payload.courseSnapshot = snapshot;
       } catch {
@@ -1532,6 +1567,18 @@ export function AdminProvider({ children }: { children: ReactNode }) {
               { merge: true },
             );
           } catch { /* best-effort — lithub data not critical for course access */ }
+        }
+
+        // 4d. Write Course IQ data so the IQ section is available
+        if (snapshot.iqJson) {
+          try {
+            const courseIQMap = JSON.parse(snapshot.iqJson) as Record<string, unknown>;
+            await setDoc(
+              doc(db, 'users', user.id, 'iqData', newCourseId),
+              { courseItems: courseIQMap, updatedAt: ts },
+              { merge: true },
+            );
+          } catch { /* best-effort — iq data not critical for course access */ }
         }
 
         // 5. Write shared-course metadata so permission checks can find it later

@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useLocation } from 'wouter';
-import { Target, BookOpen, BookMarked, CheckCircle2, GraduationCap, Cloud, CloudOff, WifiOff, AlertCircle, Search, Download, Share2, Check, FileText, User as UserIcon, Headset, ClipboardList, CalendarClock, X, RotateCcw } from 'lucide-react';
+import { Target, BookOpen, BookMarked, Brain, CheckCircle2, GraduationCap, Cloud, CloudOff, WifiOff, AlertCircle, Search, Download, Share2, Check, FileText, User as UserIcon, Headset, ClipboardList, CalendarClock, X, RotateCcw, Menu, Sparkles, TrendingUp, Settings, HelpCircle, Info, LogOut } from 'lucide-react';
+import { useBackHandler } from '@/lib/backHandler';
 import { cn } from '@/lib/utils';
 import { useLang } from '@/context/LangContext';
 import { useStudy } from '@/context/StudyContext';
@@ -66,7 +67,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
       </div>
 
       {/* Online / Sync status */}
-      <ConnectionStatus isProfilePage={location === '/progress'} />
+      <ConnectionStatus isProfilePage={location === '/profile' || location === '/progress'} />
       <OfflineActionPopup />
       <LocalNotesRecoveryNotice />
       <LocalTestCardRecoveryNotice />
@@ -775,7 +776,9 @@ function SideNav({ onSearch }: { onSearch: () => void }) {
     { path: '/test', icon: ClipboardList, label: t('testTab') },
     { path: '/evento', icon: CalendarClock, label: 'Events' },
     { path: '/lithub', icon: BookMarked, label: 'LitHub' },
-    { path: '/progress', icon: UserIcon, label: t('profileTab') },
+    { path: '/iq', icon: Brain, label: 'IQ' },
+    { path: '/progress', icon: TrendingUp, label: 'Progress' },
+    { path: '/profile', icon: UserIcon, label: t('profileTab') },
   ];
 
   return (
@@ -919,59 +922,234 @@ function MobileInstallButton() {
 function BottomNav({ onSearchClick }: { onSearchClick: () => void }) {
   const [location, setLocation] = useLocation();
   const { t } = useLang();
-  const { isInstalled } = usePWAInstall();
-  const tabs = [
+  const [moreOpen, setMoreOpen] = useState(false);
+
+  useBackHandler(moreOpen, () => setMoreOpen(false));
+
+  const mainTabs = [
     { path: '/today',    icon: CheckCircle2,  label: t('today') },
     { path: '/subjects', icon: BookOpen,      label: t('subjects') },
-    { path: '/notes',    icon: FileText,      label: t('notesTab') },
-    { path: '/test',     icon: ClipboardList, label: t('testTab') },
     { path: '/evento',   icon: CalendarClock, label: 'Events' },
     { path: '/lithub',   icon: BookMarked,    label: 'LitHub' },
-    { path: '/progress', icon: UserIcon,      label: t('profileTab') },
+    { path: '/iq',       icon: Brain,         label: 'IQ' },
   ];
 
   const handleTabClick = (path: string, isActive: boolean) => {
+    setMoreOpen(false);
     if (!isActive) {
       setLocation(path);
     }
   };
 
+  const moreCards = [
+    {
+      id: 'profile',
+      title: t('profileTab'),
+      subtitle: 'Account & courses',
+      icon: UserIcon,
+      cardClass: 'from-emerald-600/35 via-teal-700/30 to-slate-900/45 border-emerald-400/55',
+      iconClass: 'text-emerald-300',
+      onClick: () => {
+        setMoreOpen(false);
+        if (location !== '/profile') {
+          setLocation('/profile');
+        }
+      },
+    },
+    {
+      id: 'progress',
+      title: 'Progress',
+      subtitle: 'Track your study',
+      icon: TrendingUp,
+      cardClass: 'from-sky-600/35 via-blue-700/30 to-indigo-900/45 border-sky-400/55',
+      iconClass: 'text-sky-300',
+      onClick: () => {
+        setMoreOpen(false);
+        if (location !== '/progress') {
+          setLocation('/progress');
+        }
+      },
+    },
+    {
+      id: 'notes',
+      title: t('notesTab'),
+      subtitle: 'View all notes',
+      icon: FileText,
+      cardClass: 'from-blue-600/35 via-indigo-700/30 to-slate-900/45 border-blue-400/55',
+      iconClass: 'text-sky-300',
+      onClick: () => {
+        setMoreOpen(false);
+        if (!location.startsWith('/notes')) {
+          setLocation('/notes');
+        }
+      },
+    },
+    {
+      id: 'test',
+      title: t('testTab'),
+      subtitle: 'Practice & quizzes',
+      icon: ClipboardList,
+      cardClass: 'from-fuchsia-600/35 via-purple-700/35 to-indigo-900/45 border-fuchsia-400/55',
+      iconClass: 'text-fuchsia-300',
+      onClick: () => {
+        setMoreOpen(false);
+        if (!location.startsWith('/test')) {
+          setLocation('/test');
+        }
+      },
+    },
+  ];
+
+  const isInMoreSection =
+    location === '/profile' ||
+    location === '/progress' ||
+    location.startsWith('/notes') ||
+    location.startsWith('/test');
+  const isMoreActive = moreOpen || isInMoreSection;
+
+  const renderTabButton = (tab: { path: string; icon: any; label: string }) => {
+    const isRouteActive =
+      location === tab.path ||
+      (location === '/tabs' && tab.path === '/today') ||
+      (tab.path !== '/today' && location.startsWith(tab.path + '/'));
+    const isActive = !moreOpen && isRouteActive;
+    const Icon = tab.icon;
+
+    return (
+      <button
+        key={tab.path}
+        onClick={() => handleTabClick(tab.path, isRouteActive)}
+        className="flex-1 flex flex-col items-center justify-center gap-1 h-full relative"
+      >
+        {isActive && (
+          <motion.div
+            layoutId="tab-indicator"
+            className="absolute top-0 w-9 h-1 rounded-b-full gradient-primary"
+          />
+        )}
+        {isActive ? (
+          <div className="w-9 h-9 rounded-2xl gradient-primary flex items-center justify-center shadow-md glow-sm">
+            <Icon size={17} className="text-white" strokeWidth={2.4} />
+          </div>
+        ) : (
+          <div className="w-9 h-9 rounded-2xl bg-foreground/[0.04] border border-border/50 flex items-center justify-center transition-all duration-200 hover:bg-foreground/[0.08]">
+            <Icon size={18} className="text-foreground/75 transition-all duration-200" strokeWidth={2} />
+          </div>
+        )}
+        <span className={cn("text-[9.5px] sm:text-[10px] font-semibold transition-colors whitespace-nowrap leading-none", isActive ? "text-gradient" : "text-foreground/70")}>
+          {tab.label}
+        </span>
+      </button>
+    );
+  };
+
   return (
     <>
-      <div className="fixed bottom-0 left-0 right-0 bg-secondary/90 backdrop-blur-md border-t-2 border-border/80 pb-safe z-40 shadow-[0_-8px_28px_rgba(30,27,75,0.16)]">
-        <div className="flex items-center justify-around h-[68px] px-1 max-w-md mx-auto">
-          {tabs.map(tab => {
-            const isActive =
-              location === tab.path ||
-              (location === '/tabs' && tab.path === '/today') ||
-              (tab.path !== '/today' && location.startsWith(tab.path + '/'));
-            const Icon = tab.icon;
+      <AnimatePresence>
+        {moreOpen && (
+          <>
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={() => setMoreOpen(false)}
+              className="fixed inset-0 z-40 bg-black/45 backdrop-blur-[2px]"
+            />
+            <motion.div
+              initial={{ opacity: 0, y: 16, scale: 0.96 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: 12, scale: 0.96 }}
+              transition={{ type: 'spring', damping: 26, stiffness: 340 }}
+              className="fixed bottom-[82px] left-2.5 right-2.5 z-50 max-w-md mx-auto"
+            >
+              <div className="relative rounded-3xl border border-indigo-400/55 bg-[#0b1028]/95 backdrop-blur-xl shadow-[0_0_28px_rgba(99,102,241,0.4)] p-3.5 text-white">
+                {/* Top handle */}
+                <div className="w-10 h-1 rounded-full bg-purple-300/60 mx-auto mb-2.5" />
 
-            return (
-              <button
-                key={tab.path}
-                onClick={() => handleTabClick(tab.path, isActive)}
-                className="flex-1 flex flex-col items-center justify-center gap-1 h-full relative"
-              >
-                {isActive && (
-                  <motion.div
-                    layoutId="tab-indicator"
-                    className="absolute top-0 w-10 h-1 rounded-b-full gradient-primary"
-                  />
-                )}
-                {isActive ? (
-                  <div className="w-9 h-9 rounded-2xl gradient-primary flex items-center justify-center shadow-md glow-sm">
-                    <Icon size={18} className="text-white" strokeWidth={2.5} />
+                {/* Header */}
+                <div className="flex items-center justify-between mb-3 px-0.5">
+                  <div className="flex items-center gap-2">
+                    <Sparkles size={17} className="text-fuchsia-400 drop-shadow-[0_0_6px_rgba(232,121,249,0.8)]" />
+                    <span className="text-sm font-bold tracking-tight text-white">More Options</span>
                   </div>
-                ) : (
-                  <Icon size={22} className="text-muted-foreground transition-all duration-300" strokeWidth={2} />
-                )}
-                <span className={cn("text-[9.5px] sm:text-[10px] font-semibold transition-colors whitespace-nowrap", isActive ? "text-gradient" : "text-muted-foreground")}>
-                  {tab.label}
-                </span>
-              </button>
-            );
-          })}
+                  <button
+                    type="button"
+                    onClick={() => setMoreOpen(false)}
+                    aria-label="Close"
+                    className="w-7 h-7 rounded-full bg-indigo-500/35 border border-indigo-300/30 flex items-center justify-center text-white/90 hover:bg-indigo-500/55 transition-colors"
+                  >
+                    <X size={14} />
+                  </button>
+                </div>
+
+                {/* 2x2 Options Grid: Profile, Progress, Notes, Test */}
+                <div className="grid grid-cols-2 gap-2.5">
+                  {moreCards.map(card => {
+                    const CardIcon = card.icon;
+                    return (
+                      <motion.button
+                        key={card.id}
+                        type="button"
+                        whileTap={{ scale: 0.95 }}
+                        onClick={card.onClick}
+                        className={cn(
+                          'flex flex-col items-center justify-center text-center rounded-2xl border bg-gradient-to-br px-2.5 py-3.5 shadow-inner transition-all hover:brightness-110',
+                          card.cardClass,
+                        )}
+                      >
+                        <div className="w-9 h-9 rounded-full bg-white/10 flex items-center justify-center mb-1.5">
+                          <CardIcon size={18} className={card.iconClass} strokeWidth={2.2} />
+                        </div>
+                        <span className="text-xs font-bold text-white leading-tight">
+                          {card.title}
+                        </span>
+                        <span className="text-[10px] text-white/75 leading-tight mt-0.5 line-clamp-1">
+                          {card.subtitle}
+                        </span>
+                      </motion.button>
+                    );
+                  })}
+                </div>
+
+                {/* Bottom pointer notch toward the far-right More button */}
+                <div className="absolute -bottom-2 right-7 w-4 h-4 rotate-45 bg-[#0b1028] border-r border-b border-indigo-400/55" />
+              </div>
+            </motion.div>
+          </>
+        )}
+      </AnimatePresence>
+
+      <div className="fixed bottom-0 left-0 right-0 bg-secondary/95 backdrop-blur-md border-t border-border/80 pb-safe z-40 shadow-[0_-8px_28px_rgba(30,27,75,0.16)]">
+        <div className="flex items-center justify-around h-[68px] px-1.5 max-w-md mx-auto">
+          {mainTabs.map(renderTabButton)}
+
+          {/* Mobile-only far-right More Options trigger — colored only when open or inside a More section */}
+          <button
+            type="button"
+            onClick={() => setMoreOpen(v => !v)}
+            aria-label="More Options"
+            className="flex-1 flex flex-col items-center justify-center gap-1 h-full relative"
+          >
+            {isMoreActive && (
+              <motion.div
+                layoutId="tab-indicator"
+                className="absolute top-0 w-9 h-1 rounded-b-full gradient-primary"
+              />
+            )}
+            <div
+              className={cn(
+                'w-9 h-9 rounded-2xl flex items-center justify-center border transition-all active:scale-95',
+                isMoreActive
+                  ? 'border-fuchsia-300 bg-gradient-to-br from-indigo-600 via-purple-600 to-fuchsia-600 text-white shadow-[0_0_14px_rgba(192,132,252,0.75)]'
+                  : 'bg-foreground/[0.04] border-border/50 text-foreground/75 hover:bg-foreground/[0.08]',
+              )}
+            >
+              <Menu size={17} strokeWidth={isMoreActive ? 2.4 : 2} />
+            </div>
+            <span className={cn("text-[9.5px] sm:text-[10px] font-semibold whitespace-nowrap leading-none", isMoreActive ? "text-gradient" : "text-foreground/70")}>
+              More
+            </span>
+          </button>
         </div>
       </div>
     </>

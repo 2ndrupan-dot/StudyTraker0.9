@@ -8,6 +8,7 @@ import { Layout } from '@/components/Layout';
 import {
   Plus, FileText, Trash2, Pencil, Check, X, StickyNote, Loader2,
   ArrowUpDown, GripVertical, Search, BookOpen, User, ChevronLeft, Sparkles,
+  Copy, CheckCheck,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { ScrollReveal } from '@/components/ScrollReveal';
@@ -374,6 +375,46 @@ export function NotesIndex() {
   };
 
   const closePromptNote = () => { setPromptModalId(null); setPromptDraft(''); setCurrentPromptPage(null); };
+
+  // ── Copy note to clipboard (from the card) ──
+  const [copiedNoteId, setCopiedNoteId] = useState<string | null>(null);
+  const copyHtmlText = async (html: string) => {
+    const plain = html.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+    try {
+      await navigator.clipboard.write([
+        new ClipboardItem({
+          'text/html': new Blob([html], { type: 'text/html' }),
+          'text/plain': new Blob([plain || html], { type: 'text/plain' }),
+        }),
+      ]);
+    } catch {
+      try { await navigator.clipboard.writeText(plain || html); } catch { /* ignore */ }
+    }
+    // Shared with the editor's Paste button so a copy here can be pasted into
+    // another note even when the system clipboard read is blocked on mobile.
+    try {
+      localStorage.setItem('@study_note_clipboard_v1', JSON.stringify({ html, copiedAt: Date.now() }));
+    } catch { /* ignore quota */ }
+  };
+  const flashCopied = (id: string) => {
+    setCopiedNoteId(id);
+    setTimeout(() => setCopiedNoteId(v => (v === id ? null : v)), 2000);
+  };
+  const handleCopyCourseNote = async (note: NoteItem) => {
+    let html = htmlCache[note.id]?.trim() || '';
+    if (!html) { const page = await loadNotePage(note.id); html = page?.html ?? ''; setHtmlCache(p => ({ ...p, [note.id]: html })); }
+    await copyHtmlText(html); flashCopied(note.id);
+  };
+  const handleCopyPersonalNote = async (note: NoteItem) => {
+    let html = personalHtmlCache[note.id]?.trim() || '';
+    if (!html) { const page = await loadPersonalNotePage(note.id); html = page?.html ?? ''; setPersonalHtmlCache(p => ({ ...p, [note.id]: html })); }
+    await copyHtmlText(html); flashCopied(note.id);
+  };
+  const handleCopyPromptNote = async (note: NoteItem) => {
+    let html = promptHtmlCache[note.id]?.trim() || '';
+    if (!html) { const page = await loadPromptNotePage(note.id); html = page?.html ?? ''; setPromptHtmlCache(p => ({ ...p, [note.id]: html })); }
+    await copyHtmlText(html); flashCopied(note.id);
+  };
 
   const noteModalItem = notePagesIndex.find(n => n.id === noteModalId);
   const personalModalItem = personalNotePagesIndex.find(n => n.id === personalModalId);
@@ -783,6 +824,9 @@ export function NotesIndex() {
                                       reorderMode={reorderMode && !isCourseNotesReadOnly}
                                       dragHandle={handle}
                                       showActions={!isCourseNotesReadOnly}
+                                      copyAllowed={!activeSharedMeta || activeSharedMeta.permissions.copyNotes}
+                                      copied={copiedNoteId === note.id}
+                                      onCopy={() => handleCopyCourseNote(note)}
                                       onEditDraftChange={setDraftTitle}
                                       onOpenNote={() => openNote(note)}
                                       onStartRename={() => { setEditingId(note.id); setDraftTitle(note.title); }}
@@ -956,6 +1000,9 @@ export function NotesIndex() {
                                       reorderMode={personalReorderMode}
                                       dragHandle={handle}
                                       showActions={true}
+                                      copyAllowed={true}
+                                      copied={copiedNoteId === note.id}
+                                      onCopy={() => handleCopyPersonalNote(note)}
                                       accentVariant="personal"
                                       onEditDraftChange={setDraftPersonalTitle}
                                       onOpenNote={() => openPersonalNote(note)}
@@ -1124,6 +1171,9 @@ export function NotesIndex() {
                                   reorderMode={promptReorderMode}
                                   dragHandle={handle}
                                   showActions={true}
+                                  copyAllowed={true}
+                                  copied={copiedNoteId === note.id}
+                                  onCopy={() => handleCopyPromptNote(note)}
                                   accentVariant="prompt"
                                   onEditDraftChange={setDraftPromptTitle}
                                   onOpenNote={() => openPromptNote(note)}
@@ -1285,6 +1335,9 @@ interface NoteCardProps {
   dragHandle: React.ReactNode;
   showActions: boolean;
   accentVariant?: 'course' | 'personal' | 'prompt';
+  copyAllowed: boolean;
+  copied: boolean;
+  onCopy: () => void;
   onEditDraftChange: (v: string) => void;
   onOpenNote: () => void;
   onStartRename: () => void;
@@ -1338,6 +1391,7 @@ const PROMPT_ICON_COLORS = [
 function NoteCard({
   note, index, isEditing, editDraft, isLoadingThis, hasContent,
   reorderMode, dragHandle, showActions, accentVariant = 'course',
+  copyAllowed, copied, onCopy,
   onEditDraftChange, onOpenNote, onStartRename, onSaveRename, onCancelRename, onDelete,
 }: NoteCardProps) {
   const accents = accentVariant === 'personal' ? PERSONAL_CARD_ACCENTS : accentVariant === 'prompt' ? PROMPT_CARD_ACCENTS : CARD_ACCENTS;
@@ -1386,16 +1440,26 @@ function NoteCard({
             )}
 
             {/* Action icons */}
-            {!isEditing && !reorderMode && showActions && (
+            {!isEditing && !reorderMode && (showActions || copyAllowed) && (
               <div className="flex items-center gap-0.5 shrink-0">
-                <motion.button whileHover={{ scale: 1.15 }} whileTap={{ scale: 0.9 }} onClick={onStartRename} title="Rename"
-                  className="p-1.5 rounded-xl hover:bg-white/70 dark:hover:bg-white/10 text-muted-foreground hover:text-primary transition-colors">
-                  <Pencil size={13} />
-                </motion.button>
-                <motion.button whileHover={{ scale: 1.15 }} whileTap={{ scale: 0.9 }} onClick={onDelete} title="Delete"
-                  className="p-1.5 rounded-xl hover:bg-white/70 dark:hover:bg-white/10 text-muted-foreground hover:text-rose-600 transition-colors">
-                  <Trash2 size={13} />
-                </motion.button>
+                {copyAllowed && (
+                  <motion.button whileHover={{ scale: 1.15 }} whileTap={{ scale: 0.9 }} onClick={onCopy} title={copied ? "Copied!" : "Copy note"}
+                    className={`p-1.5 rounded-xl transition-colors ${copied ? 'bg-green-500/20 text-green-600' : 'hover:bg-white/70 dark:hover:bg-white/10 text-muted-foreground hover:text-primary'}`}>
+                    {copied ? <CheckCheck size={13} /> : <Copy size={13} />}
+                  </motion.button>
+                )}
+                {showActions && (
+                  <>
+                    <motion.button whileHover={{ scale: 1.15 }} whileTap={{ scale: 0.9 }} onClick={onStartRename} title="Rename"
+                      className="p-1.5 rounded-xl hover:bg-white/70 dark:hover:bg-white/10 text-muted-foreground hover:text-primary transition-colors">
+                      <Pencil size={13} />
+                    </motion.button>
+                    <motion.button whileHover={{ scale: 1.15 }} whileTap={{ scale: 0.9 }} onClick={onDelete} title="Delete"
+                      className="p-1.5 rounded-xl hover:bg-white/70 dark:hover:bg-white/10 text-muted-foreground hover:text-rose-600 transition-colors">
+                      <Trash2 size={13} />
+                    </motion.button>
+                  </>
+                )}
               </div>
             )}
 

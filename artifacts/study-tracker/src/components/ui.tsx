@@ -1,8 +1,9 @@
 import React from 'react';
 import { createPortal } from 'react-dom';
 import { cn } from '@/lib/utils';
+import { toast } from 'sonner';
 import { motion, AnimatePresence } from 'framer-motion';
-import { X, Maximize2, Minimize2, Pencil, Eye, FileText, ExternalLink, StickyNote, ChevronRight, FileDown, Search, ChevronUp, ChevronDown, Copy, CheckCheck } from 'lucide-react';
+import { X, Maximize2, Minimize2, Pencil, Eye, FileText, ExternalLink, StickyNote, ChevronRight, FileDown, Search, ChevronUp, ChevronDown, Copy, CheckCheck, ClipboardPaste } from 'lucide-react';
 import { RichTextEditor, RichTextPreview } from '@/components/RichTextEditor';
 import { useStudy } from '@/context/StudyContext';
 import { useLang } from '@/context/LangContext';
@@ -382,10 +383,35 @@ export const NoteEditorModal = ({
   pdfWebsite?: string;
 }) => {
   const { setNote, subjects } = useStudy();
+  const { lang } = useLang();
   const [, setLocation] = useLocation();
   const [expanded, setExpanded] = React.useState(false);
   const [editing, setEditing] = React.useState(false);
   const [copied, setCopied] = React.useState(false);
+  const [pasted, setPasted] = React.useState(false);
+
+  // Clipboard key so a copied note can be re-pasted into this or another note,
+  // even when the system clipboard read is blocked (mobile WebView fallback).
+  const NOTE_CLIPBOARD_KEY = '@study_note_clipboard_v1';
+
+  const handlePaste = React.useCallback(async () => {
+    let html = '';
+    try {
+      const raw = localStorage.getItem(NOTE_CLIPBOARD_KEY);
+      if (raw) html = JSON.parse(raw)?.html ?? '';
+    } catch { /* ignore */ }
+    if (!html?.trim() && navigator.clipboard?.readText) {
+      try { html = await navigator.clipboard.readText(); } catch { /* ignore */ }
+    }
+    if (!html?.trim()) {
+      toast.error(lang === 'bn' ? 'কপি করা কোনো নোট নেই' : 'No note content in clipboard');
+      return;
+    }
+    onChange(value && value.trim() ? `${value}<p></p>${html}` : html);
+    setEditing(true);
+    setPasted(true);
+    setTimeout(() => setPasted(false), 1500);
+  }, [value, onChange, lang]);
 
   useBackHandler(isOpen, onClose);
 
@@ -763,6 +789,11 @@ export const NoteEditorModal = ({
         await navigator.clipboard.writeText(previewContainerRef.current?.innerText || '');
       } catch { /* ignore */ }
     }
+    // Also stash in localStorage so a later Paste works even if the system
+    // clipboard read is blocked on mobile.
+    try {
+      localStorage.setItem(NOTE_CLIPBOARD_KEY, JSON.stringify({ html: value, copiedAt: Date.now() }));
+    } catch { /* ignore quota */ }
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   }, [value]);
@@ -783,6 +814,22 @@ export const NoteEditorModal = ({
           title={copied ? "Copied!" : "Copy note"}
         >
           {copied ? <CheckCheck size={16} /> : <Copy size={16} />}
+        </button>
+      )}
+
+      {/* Paste note */}
+      {editAllowed !== false && (
+        <button
+          onClick={handlePaste}
+          className={cn(
+            "p-2 rounded-full transition-colors",
+            pasted
+              ? "text-green-600 bg-green-500/10"
+              : "text-muted-foreground hover:bg-secondary"
+          )}
+          title={pasted ? "Pasted!" : "Paste copied note"}
+        >
+          <ClipboardPaste size={16} />
         </button>
       )}
 

@@ -426,7 +426,7 @@ export function IQ() {
     if (!canCopyIQ || !viewedSubject) return;
     const lines: string[] = [`${viewedSubject.title} — IQ`, ''];
     filteredItems.forEach((item, idx) => {
-      lines.push(`Q ${idx + 1}. ${item.question}`);
+      lines.push(`${idx + 1}. ${item.question}`);
       lines.push(`Answer : ${item.answer}`);
       lines.push('');
     });
@@ -569,7 +569,7 @@ export function IQ() {
     const rowsHtml = filteredItems
       .map(
         (item, idx) => `<tr>
-          <td class="q-cell"><span class="q-num">Q ${idx + 1}.</span> ${escapeHtml(item.question).replace(/\n/g, '<br/>')}</td>
+          <td class="q-cell"><span class="q-num">${idx + 1}.</span> ${escapeHtml(item.question).replace(/\n/g, '<br/>')}</td>
           <td class="a-cell"><span class="a-prefix">Answer :</span> ${escapeHtml(item.answer).replace(/\n/g, '<br/>')}</td>
         </tr>`,
       )
@@ -1061,7 +1061,7 @@ export function IQ() {
                                     <div className="flex items-start justify-between gap-2">
                                       <p className="flex-1 leading-relaxed whitespace-pre-wrap break-words font-semibold text-slate-800">
                                         <span className="font-bold text-indigo-600 mr-1.5 tabular-nums">
-                                          Q {idx + 1}.
+                                          {idx + 1}.
                                         </span>
                                         {item.question}
                                       </p>

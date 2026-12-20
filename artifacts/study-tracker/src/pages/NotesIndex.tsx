@@ -8,8 +8,9 @@ import { Layout } from '@/components/Layout';
 import {
   Plus, FileText, Trash2, Pencil, Check, X, StickyNote, Loader2,
   ArrowUpDown, GripVertical, Search, BookOpen, User, ChevronLeft, Sparkles,
-  Copy, CheckCheck,
+  Copy, CheckCheck, ClipboardPaste,
 } from 'lucide-react';
+import { toast } from 'sonner';
 import { motion, AnimatePresence } from 'framer-motion';
 import { ScrollReveal } from '@/components/ScrollReveal';
 import { ConfirmModal, NoteEditorModal } from '@/components/ui';
@@ -377,8 +378,9 @@ export function NotesIndex() {
   const closePromptNote = () => { setPromptModalId(null); setPromptDraft(''); setCurrentPromptPage(null); };
 
   // ── Copy note to clipboard (from the card) ──
+  const NOTE_CLIPBOARD_KEY = '@study_note_clipboard_v1';
   const [copiedNoteId, setCopiedNoteId] = useState<string | null>(null);
-  const copyHtmlText = async (html: string) => {
+  const copyHtmlText = async (html: string, title: string) => {
     const plain = html.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
     try {
       await navigator.clipboard.write([
@@ -390,10 +392,11 @@ export function NotesIndex() {
     } catch {
       try { await navigator.clipboard.writeText(plain || html); } catch { /* ignore */ }
     }
-    // Shared with the editor's Paste button so a copy here can be pasted into
-    // another note even when the system clipboard read is blocked on mobile.
+    // Shared with the "Paste a copied note?" banner in the create screen so a
+    // copy here can be pasted as a new note even when the system clipboard
+    // read is blocked on mobile.
     try {
-      localStorage.setItem('@study_note_clipboard_v1', JSON.stringify({ html, copiedAt: Date.now() }));
+      localStorage.setItem(NOTE_CLIPBOARD_KEY, JSON.stringify({ title, html, copiedAt: Date.now() }));
     } catch { /* ignore quota */ }
   };
   const flashCopied = (id: string) => {
@@ -403,17 +406,73 @@ export function NotesIndex() {
   const handleCopyCourseNote = async (note: NoteItem) => {
     let html = htmlCache[note.id]?.trim() || '';
     if (!html) { const page = await loadNotePage(note.id); html = page?.html ?? ''; setHtmlCache(p => ({ ...p, [note.id]: html })); }
-    await copyHtmlText(html); flashCopied(note.id);
+    await copyHtmlText(html, note.title); flashCopied(note.id);
   };
   const handleCopyPersonalNote = async (note: NoteItem) => {
     let html = personalHtmlCache[note.id]?.trim() || '';
     if (!html) { const page = await loadPersonalNotePage(note.id); html = page?.html ?? ''; setPersonalHtmlCache(p => ({ ...p, [note.id]: html })); }
-    await copyHtmlText(html); flashCopied(note.id);
+    await copyHtmlText(html, note.title); flashCopied(note.id);
   };
   const handleCopyPromptNote = async (note: NoteItem) => {
     let html = promptHtmlCache[note.id]?.trim() || '';
     if (!html) { const page = await loadPromptNotePage(note.id); html = page?.html ?? ''; setPromptHtmlCache(p => ({ ...p, [note.id]: html })); }
-    await copyHtmlText(html); flashCopied(note.id);
+    await copyHtmlText(html, note.title); flashCopied(note.id);
+  };
+
+  // ── Paste a copied note as a NEW note (create screen) ──
+  const readCopiedNote = (): { title?: string; html?: string } | null => {
+    try {
+      const raw = localStorage.getItem(NOTE_CLIPBOARD_KEY);
+      if (raw) return JSON.parse(raw) as { title?: string; html?: string };
+    } catch { /* ignore */ }
+    return null;
+  };
+  const pastedNoteTitle = (isPrompt?: boolean) =>
+    isPrompt
+      ? lang === 'bn'
+        ? 'পেস্ট করা প্রম্পট'
+        : 'Pasted prompt'
+      : lang === 'bn'
+      ? 'পেস্ট করা নোট'
+      : 'Pasted note';
+  const handlePasteCourseNote = async () => {
+    const payload = readCopiedNote();
+    if (!payload?.html?.trim()) {
+      toast.error(lang === 'bn' ? 'কপি করা কোনো নোট নেই — প্রথমে একটি নোট কার্ডের Copy-তে ক্লিক করুন।' : 'No copied note to paste — copy a note card first.');
+      return;
+    }
+    const title = payload.title?.trim() || pastedNoteTitle();
+    const id = createNotePage(title, false, selectedSubjectId ?? undefined);
+    const now = Date.now();
+    await saveNotePage({ id, title, elements: [], pageCount: 1, html: payload.html, createdAt: now, updatedAt: now });
+    setNewTitle(''); setIsCreating(false);
+    toast.success(lang === 'bn' ? `"${title}" নোট পেস্ট করা হয়েছে` : `Pasted note "${title}"`);
+  };
+  const handlePastePersonalNote = async () => {
+    const payload = readCopiedNote();
+    if (!payload?.html?.trim()) {
+      toast.error(lang === 'bn' ? 'কপি করা কোনো নোট নেই — প্রথমে একটি নোট কার্ডের Copy-তে ক্লিক করুন।' : 'No copied note to paste — copy a note card first.');
+      return;
+    }
+    const title = payload.title?.trim() || pastedNoteTitle();
+    const id = createPersonalNotePage(title, selectedSubjectId ?? undefined);
+    const now = Date.now();
+    await savePersonalNotePage({ id, title, elements: [], pageCount: 1, html: payload.html, createdAt: now, updatedAt: now });
+    setNewPersonalTitle(''); setIsCreatingPersonal(false);
+    toast.success(lang === 'bn' ? `"${title}" নোট পেস্ট করা হয়েছে` : `Pasted note "${title}"`);
+  };
+  const handlePastePromptNote = async () => {
+    const payload = readCopiedNote();
+    if (!payload?.html?.trim()) {
+      toast.error(lang === 'bn' ? 'কপি করা কোনো নোট নেই — প্রথমে একটি নোট কার্ডের Copy-তে ক্লিক করুন।' : 'No copied note to paste — copy a note card first.');
+      return;
+    }
+    const title = payload.title?.trim() || pastedNoteTitle(true);
+    const id = createPromptNotePage(title);
+    const now = Date.now();
+    await savePromptNotePage({ id, title, elements: [], pageCount: 1, html: payload.html, createdAt: now, updatedAt: now });
+    setNewPromptTitle(''); setIsCreatingPrompt(false);
+    toast.success(lang === 'bn' ? `"${title}" প্রম্পট পেস্ট করা হয়েছে` : `Pasted prompt "${title}"`);
   };
 
   const noteModalItem = notePagesIndex.find(n => n.id === noteModalId);
@@ -695,6 +754,23 @@ export function NotesIndex() {
                           className="mb-4"
                         >
                           <div className="bg-card border border-border/70 rounded-2xl p-4 shadow-sm">
+                            {!isCourseNotesReadOnly && (
+                              <div className="mb-3 p-2.5 rounded-xl bg-purple-500/10 border border-purple-500/25 flex items-center justify-between gap-2">
+                                <div className="flex items-center gap-2 min-w-0">
+                                  <ClipboardPaste size={15} className="text-purple-600 dark:text-purple-400 shrink-0" />
+                                  <span className="text-xs font-semibold text-purple-700 dark:text-purple-300 truncate">
+                                    {lang === 'bn' ? 'কপি করা নোট পেস্ট করবেন?' : 'Paste a copied note?'}
+                                  </span>
+                                </div>
+                                <button
+                                  type="button"
+                                  onClick={handlePasteCourseNote}
+                                  className="shrink-0 px-3 py-1 rounded-lg bg-purple-600 text-white text-xs font-bold hover:bg-purple-700 transition-colors shadow-sm"
+                                >
+                                  {lang === 'bn' ? 'পেস্ট করুন' : 'Paste'}
+                                </button>
+                              </div>
+                            )}
                             <p className="text-[11px] font-medium text-muted-foreground mb-2">
                               {lang === 'bn' ? 'নতুন নোটের শিরোনাম' : 'New note title'}
                             </p>
@@ -873,6 +949,21 @@ export function NotesIndex() {
                           className="mb-4"
                         >
                           <div className="bg-card border border-border/70 rounded-2xl p-4 shadow-sm">
+                            <div className="mb-3 p-2.5 rounded-xl bg-purple-500/10 border border-purple-500/25 flex items-center justify-between gap-2">
+                              <div className="flex items-center gap-2 min-w-0">
+                                <ClipboardPaste size={15} className="text-purple-600 dark:text-purple-400 shrink-0" />
+                                <span className="text-xs font-semibold text-purple-700 dark:text-purple-300 truncate">
+                                  {lang === 'bn' ? 'কপি করা নোট পেস্ট করবেন?' : 'Paste a copied note?'}
+                                </span>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={handlePastePersonalNote}
+                                className="shrink-0 px-3 py-1 rounded-lg bg-purple-600 text-white text-xs font-bold hover:bg-purple-700 transition-colors shadow-sm"
+                              >
+                                {lang === 'bn' ? 'পেস্ট করুন' : 'Paste'}
+                              </button>
+                            </div>
                             <p className="text-[11px] font-medium text-muted-foreground mb-2">
                               {lang === 'bn' ? 'নতুন ব্যক্তিগত নোটের শিরোনাম' : 'New personal note title'}
                             </p>
@@ -1044,6 +1135,21 @@ export function NotesIndex() {
                       className="mb-4"
                     >
                       <div className="bg-card border border-border/70 rounded-2xl p-4 shadow-sm">
+                        <div className="mb-3 p-2.5 rounded-xl bg-purple-500/10 border border-purple-500/25 flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-2 min-w-0">
+                            <ClipboardPaste size={15} className="text-purple-600 dark:text-purple-400 shrink-0" />
+                            <span className="text-xs font-semibold text-purple-700 dark:text-purple-300 truncate">
+                              {lang === 'bn' ? 'কপি করা প্রম্পট পেস্ট করবেন?' : 'Paste a copied prompt?'}
+                            </span>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={handlePastePromptNote}
+                            className="shrink-0 px-3 py-1 rounded-lg bg-purple-600 text-white text-xs font-bold hover:bg-purple-700 transition-colors shadow-sm"
+                          >
+                            {lang === 'bn' ? 'পেস্ট করুন' : 'Paste'}
+                          </button>
+                        </div>
                         <p className="text-[11px] font-medium text-muted-foreground mb-2">
                           {lang === 'bn' ? 'নতুন প্রম্পটের শিরোনাম' : 'New prompt title'}
                         </p>

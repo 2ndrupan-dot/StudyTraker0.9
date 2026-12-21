@@ -178,7 +178,24 @@ export function StudyActivityChart({ uid, courseId, overallProg, startDate, data
   const { t, lang } = useLang();
   const [view, setView] = useState<'week' | 'month'>('week');
   const [isMobile, setIsMobile] = useState(() => window.innerWidth < 640);
-  const today = useMemo(() => new Date(), []);
+  // `today` must track the real calendar day, NOT stay frozen at mount time.
+  // If the app/tab is left open across midnight (common on phones where the PWA
+  // stays alive in the background), a mount-time date would keep writing today's
+  // work into YESTERDAY's snapshot key — so "Today's Gain" and the chart's today
+  // bar show 0 while yesterday's bar silently absorbs the new progress.
+  // We recompute on an interval and whenever the tab becomes visible again.
+  const [today, setToday] = useState(() => new Date());
+  useEffect(() => {
+    const refresh = () => {
+      const now = new Date();
+      // Only re-render when the calendar day actually changed — avoids churn.
+      setToday(prev => (fmt(prev) === fmt(now) ? prev : now));
+    };
+    const interval = setInterval(refresh, 60_000); // catch midnight while open
+    const onVis = () => { if (document.visibilityState === 'visible') refresh(); };
+    document.addEventListener('visibilitychange', onVis);
+    return () => { clearInterval(interval); document.removeEventListener('visibilitychange', onVis); };
+  }, []);
   const todayStr = useMemo(() => fmt(today), [today]);
 
   // ── Month picker state ────────────────────────────────────────────────────────
@@ -353,7 +370,10 @@ export function StudyActivityChart({ uid, courseId, overallProg, startDate, data
     );
 
     return () => unsub(); // clean up listener on unmount / courseId change
-  }, [uid, courseId]); // intentionally exclude todayStr — it doesn't change within a session
+  // todayStr intentionally excluded: the merge only needs a stable reference for
+  // the "today vs past" split. The write effect below DOES re-run on day change,
+  // so a midnight rollover still lands new work in the correct (new) key.
+  }, [uid, courseId]);
 
   // ── Save today's snapshot whenever overallProg changes ──────────────────────
   // Writes on every change — including decreases — so completing then
